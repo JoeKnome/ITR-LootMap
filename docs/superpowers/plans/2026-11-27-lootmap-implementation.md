@@ -38,27 +38,27 @@
 
 ### Task 1: Config + path/runtime stores
 
-- [ ] Add `src/config.lua` with design defaults  
-- [ ] Implement `paths`, `config_store`, `runtime_store`  
-- [ ] Deploy copies `config.lua`; runtime written only in game tree  
+- [x] Add `src/config.lua` with design defaults  
+- [x] Implement `paths`, `config_store`, `runtime_store`  
+- [x] Deploy copies `config.lua`; runtime written only in game tree  
 
 ### Task 2: Colors, visibility, util
 
-- [ ] Port safe helpers from JoeyTestMod into `util.lua`  
-- [ ] `colors.lua` with divide-by-intrinsic compensation + one-shot probe  
-- [ ] `visibility.lua` cycle order chests→guns→valuables→artifacts  
+- [x] Port safe helpers from JoeyTestMod into `util.lua`  
+- [x] `colors.lua` with divide-by-intrinsic compensation + one-shot probe  
+- [x] `visibility.lua` cycle order chests→guns→valuables→artifacts  
 
 ### Task 3: Loot + pins
 
-- [ ] `loot.lua` recipes from exploration (opened chest skips chest pin; contents OK)  
-- [ ] `pins.lua` MissionStart @ scale, compensated tint  
+- [x] `loot.lua` recipes from exploration (opened chest skips chest pin; contents OK)  
+- [x] `pins.lua` MissionStart @ scale, compensated tint  
 
 ### Task 4: Map service + hooks + main
 
-- [ ] Hub skip via MapLevelTag / world name containing Hub  
-- [ ] Hooks + thumb controls persist runtime then resync  
-- [ ] `main.lua` wires everything; deploy and smoke-test load  
+- [x] Hub skip via MapLevelTag / world name containing Hub  
+- [x] Hooks + thumb controls persist runtime then resync  
+- [x] `main.lua` wires everything; deploy and smoke-test load  
 
 ### Task 5: Docs touch-up
 
-- [ ] Mark design status implemented-in-progress; note config/runtime filenames in design §8  
+- [x] Mark design status implemented-in-progress; note config/runtime filenames in design §8  
