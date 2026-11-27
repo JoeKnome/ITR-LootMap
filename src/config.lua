@@ -12,6 +12,10 @@ return {
     -- UpdateMarker ScaleMultiplier for all loot pins.
     pinScale = 0.4,
 
+    -- Verbose UE4SS console logging. false for end users; true in this repo for development.
+    -- Hard default when the key is omitted is false.
+    debugLogs = true,
+
     types = {
         chests = {
             enabled = true,

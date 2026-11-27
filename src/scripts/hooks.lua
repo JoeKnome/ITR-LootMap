@@ -10,6 +10,7 @@
 ]]
 
 local Util = require("util")
+local Log = require("log")
 local Visibility = require("visibility")
 local RuntimeStore = require("runtime_store")
 local MapService = require("map_service")
@@ -76,11 +77,7 @@ local function applyCycle(delta)
     end
     Visibility.cycleFilter(configRef, stateRef, delta)
     local label = stateRef.shown and tostring(stateRef.category) or "hidden"
-    print(string.format(
-        "[LootMap] cycle → shown=%s filter=%s\n",
-        tostring(stateRef.shown),
-        label
-    ))
+    Log.debug("cycle → shown=%s filter=%s", tostring(stateRef.shown), label)
     persistState()
     MapService.scheduleThumbResync(configRef, stateRef, "cycle")
 end
@@ -148,7 +145,7 @@ local function tryRegisterHook(fullPath, callback)
     end)
     if ok then
         hooked[fullPath] = true
-        print(string.format("[LootMap] hooked %s\n", fullPath))
+        Log.debug("hooked %s", fullPath)
     end
     return ok
 end
@@ -283,7 +280,7 @@ function Hooks.registerLifecycle()
             registerThumbHooks(owner)
             discoveredMapClassPath = owner
             lifecycleReady = true
-            print(string.format("[LootMap] map hooks on %s\n", owner))
+            Log.debug("map hooks on %s", owner)
             return true
         end
     end

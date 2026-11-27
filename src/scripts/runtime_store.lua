@@ -4,6 +4,7 @@
 ]]
 
 local Paths = require("paths")
+local Log = require("log")
 
 local RuntimeStore = {}
 
@@ -62,7 +63,7 @@ function RuntimeStore.load(config)
         then
             category = "all"
         end
-        print(string.format("[LootMap] runtime loaded from %s\n", path))
+        Log.debug("runtime loaded from %s", path)
         return {
             shown = data.shown ~= false,
             category = category,
@@ -82,7 +83,7 @@ function RuntimeStore.save(state)
     local path = Paths.runtimeFile()
     local f = io.open(path, "w")
     if not f then
-        print(string.format("[LootMap] failed to write runtime %s\n", path))
+        Log.debug("failed to write runtime %s", path)
         return false
     end
     f:write(serialize(state))

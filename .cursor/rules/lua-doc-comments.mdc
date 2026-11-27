@@ -30,5 +30,6 @@ local function tintFromRgb255(rgb)
 
 ## Also
 
-- Bump `src/scripts/version.lua` (semver) on every shippable edit and ensure load logs print it.
+- Bump `src/scripts/version.lua` (semver) on every shippable edit; always-on load line is `[LootMap] vX.Y.Z loaded successfully` only.
+- All other console output goes through `Log.debug` / `Log.info` (`src/scripts/log.lua`), gated by `config.debugLogs` (default **false** for end users).
 - Never `require` UE4SS type dump files or `ue4ss-shared` stubs from mod code (IntelliSense only).

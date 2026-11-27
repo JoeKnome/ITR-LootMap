@@ -4,6 +4,7 @@
 
 local UEHelpers = require("UEHelpers")
 local Util = require("util")
+local Log = require("log")
 local Pins = require("pins")
 local Loot = require("loot")
 local Visibility = require("visibility")
@@ -94,27 +95,27 @@ function MapService.resync(config, state, source)
             Pins.clear()
 
             if MapService.isHubWorld() then
-                print(string.format("[LootMap] skip pins (hub) [%s]\n", tostring(source)))
+                Log.debug("skip pins (hub) [%s]", tostring(source))
                 return
             end
 
             local active = Visibility.activeTypes(config, state)
             if #active == 0 then
-                print(string.format("[LootMap] pins hidden [%s]\n", tostring(source)))
+                Log.debug("pins hidden [%s]", tostring(source))
                 return
             end
 
             local pinList = Loot.collect(active)
             local placed = Pins.apply(config, pinList)
-            print(string.format(
-                "[LootMap] placed %d pins (%s) [%s]\n",
+            Log.debug(
+                "placed %d pins (%s) [%s]",
                 placed,
                 table.concat(active, ","),
                 tostring(source)
-            ))
+            )
         end)
         if not ok then
-            print(string.format("[LootMap] resync error: %s\n", tostring(err)))
+            Log.debug("resync error: %s", tostring(err))
         end
         busy = false
     end)

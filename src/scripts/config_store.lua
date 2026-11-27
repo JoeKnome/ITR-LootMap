@@ -4,6 +4,7 @@
 ]]
 
 local Paths = require("paths")
+local Log = require("log")
 
 local ConfigStore = {}
 
@@ -11,6 +12,8 @@ local ConfigStore = {}
 local HARD_DEFAULTS = {
     pinsDefaultShown = true,
     pinScale = 0.4,
+    -- End-user / omitted-key default. Dev repo config.lua sets debugLogs = true.
+    debugLogs = false,
     types = {
         chests = { enabled = true, color = { R = 255, G = 114, B = 33 } },
         guns = { enabled = true, color = { R = 5, G = 33, B = 248 } },
@@ -68,7 +71,7 @@ local function readLuaTable(path)
     end
     local chunk, err = load(body, "@" .. path)
     if not chunk then
-        print(string.format("[LootMap] config parse error: %s\n", tostring(err)))
+        -- Log may still be disabled during first load; message deferred via return nil.
         return nil
     end
     local ok, data = pcall(chunk)
@@ -79,12 +82,17 @@ local function readLuaTable(path)
 end
 
 --- Load and merge config from disk; always returns a complete config table.
---- @return table config with pinsDefaultShown, pinScale, types, typeOrder
+--- Does not enable logging itself — call Log.setEnabled(cfg.debugLogs) from main after load.
+--- @return table config with pinsDefaultShown, pinScale, debugLogs, types, typeOrder, configPath, configLoaded
 function ConfigStore.load()
     local cfg = {
         pinsDefaultShown = HARD_DEFAULTS.pinsDefaultShown,
         pinScale = HARD_DEFAULTS.pinScale,
+        debugLogs = HARD_DEFAULTS.debugLogs,
         types = {},
+        configPath = nil,
+        configLoaded = false,
+        configParseError = false,
     }
     for _, key in ipairs(TYPE_ORDER) do
         local t = HARD_DEFAULTS.types[key]
@@ -95,6 +103,12 @@ function ConfigStore.load()
     end
 
     local path = Paths.configFile()
+    cfg.configPath = path
+    local f = io.open(path, "r")
+    local fileExists = f ~= nil
+    if f then
+        f:close()
+    end
     local fileCfg = readLuaTable(path)
     if fileCfg then
         if fileCfg.pinsDefaultShown ~= nil then
@@ -103,6 +117,9 @@ function ConfigStore.load()
         if fileCfg.pinScale ~= nil then
             cfg.pinScale = tonumber(fileCfg.pinScale) or cfg.pinScale
         end
+        if fileCfg.debugLogs ~= nil then
+            cfg.debugLogs = fileCfg.debugLogs and true or false
+        end
         if type(fileCfg.types) == "table" then
             for _, key in ipairs(TYPE_ORDER) do
                 if fileCfg.types[key] then
@@ -110,13 +127,27 @@ function ConfigStore.load()
                 end
             end
         end
-        print(string.format("[LootMap] config loaded from %s\n", path))
+        cfg.configLoaded = true
     else
-        print(string.format("[LootMap] config missing at %s — using defaults\n", path))
+        cfg.configLoaded = false
+        cfg.configParseError = fileExists
     end
 
     cfg.typeOrder = TYPE_ORDER
     return cfg
+end
+
+--- Emit deferred config-load debug lines after Log.setEnabled.
+--- @param cfg table result of ConfigStore.load
+--- @return nil
+function ConfigStore.logStatus(cfg)
+    if cfg.configLoaded then
+        Log.debug("config loaded from %s", tostring(cfg.configPath))
+    elseif cfg.configParseError then
+        Log.debug("config parse failed at %s — using defaults", tostring(cfg.configPath))
+    else
+        Log.debug("config missing at %s — using defaults", tostring(cfg.configPath))
+    end
 end
 
 --- Return the canonical loot-type key order (shared with visibility cycle).

@@ -101,8 +101,11 @@ Static preferences. Edited by the player (or shipped defaults). Not overwritten 
 | --- | --- | --- |
 | Pins default shown | Initial shown/hidden when **no** runtime settings exist yet | **Shown** |
 | Pin scale | `UpdateMarker` ScaleMultiplier for loot pins | **0.4** |
+| Debug logs | Verbose UE4SS console logging via central `Log` module | **false** (end user); **true** in repo/dev `config.lua` |
 | Per type: enabled | Include type in population and cycle | **All enabled** |
-| Per type: color | RGB override (targets after MissionStart compensation) | Colors in §2 |
+| Per type: color | RGB override | Colors in §2 |
+
+Only the load line (`[LootMap] vX.Y.Z loaded successfully`) prints when debug logs are off.
 
 ### Runtime settings (mod-owned)
 
