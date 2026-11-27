@@ -1,2 +1,13 @@
-# UE4SS / game type dumps — local reference only, not source of truth
+# Game Lua type dumps (UE4SS "Generate Lua Types") — IntelliSense only
 /types/
+
+# UE4SS API stubs (Types.lua, UEHelpers) — IntelliSense only; never ship in the mod
+/ue4ss-shared/
+
+# Machine-local game paths for deploy
+/local.paths.psd1
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+*.code-workspace

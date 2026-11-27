@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/sumneko/vscode-lua/master/setting/schema.json",
+  "runtime.version": "Lua 5.4",
+  "workspace.checkThirdParty": false,
+  "workspace.maxPreload": 50000,
+  "workspace.preloadFileSize": 5000,
+  "workspace.library": [
+    "types",
+    "ue4ss-shared"
+  ],
+  "runtime.path": [
+    "?.lua",
+    "?/?.lua",
+    "src/scripts/?.lua",
+    "ue4ss-shared/?.lua",
+    "ue4ss-shared/?/?.lua"
+  ],
+  "diagnostics.globals": [
+    "print",
+    "CreateInvalidObject",
+    "FindFirstOf",
+    "FindAllOf",
+    "StaticFindObject",
+    "StaticConstructObject",
+    "RegisterHook",
+    "UnregisterHook",
+    "NotifyOnNewObject",
+    "RegisterKeyBind",
+    "Key",
+    "ModifierKey",
+    "LoopAsync",
+    "ExecuteInGameThread",
+    "ExecuteAsync",
+    "ExecuteWithDelay",
+    "ModRef",
+    "UEHelpers"
+  ]
+}

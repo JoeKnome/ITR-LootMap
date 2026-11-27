@@ -1,0 +1,13 @@
+{
+  "files.exclude": {
+    "**/.git": true
+  },
+  "search.exclude": {
+    "types/**": true,
+    "ue4ss-shared/**": true
+  },
+  "files.watcherExclude": {
+    "types/**": true,
+    "ue4ss-shared/**": true
+  }
+}

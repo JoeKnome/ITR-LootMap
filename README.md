@@ -2,22 +2,26 @@
 
 A UE4SS Lua mod for **Into the Radius 1** that places markers on the handheld local map for nearby loot: chests, guns, valuables, and artifacts.
 
+In-game mod folder name: **`LootMap`**.
+
 ## Status
 
-Design in progress. Product design lives in [`docs/design.md`](docs/design.md). Exploration notes from the probe mod are under [`docs/exploration/`](docs/exploration/).
+Design: [`docs/design.md`](docs/design.md). Exploration notes: [`docs/exploration/`](docs/exploration/).  
+Dev environment: [`docs/dev-setup.md`](docs/dev-setup.md).
 
-## Scope (v1)
+## Quick start (developers)
 
-- Handheld **local** map only (not wall / global multi-region)
-- No pins on the **hub** map
-- Thumb face-button controls for pin-type visibility
-- Player config + separate runtime visibility settings
+```powershell
+# IntelliSense stubs (gitignored)
+.\scripts\Setup-DevEnvironment.ps1
+
+# Push package to the game
+.\scripts\Deploy-LootMap.ps1
+```
+
+Install the **Lua** extension (sumneko). Keep `types/` (game dumps) and `ue4ss-shared/` local — they are not committed and are never part of the mod zip.
 
 ## Requirements
 
 - Into the Radius 1 (2.7)
-- UE4SS 3.0.1
-
-## License
-
-See repository license if present; otherwise all rights reserved by the author until specified.
+- UE4SS 3.0.1 (ITR `Content/Paks` + `LuaMods` layout)

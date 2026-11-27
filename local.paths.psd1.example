@@ -1,0 +1,5 @@
+# Copy to local.paths.psd1 (gitignored) and adjust if your install differs.
+@{
+    # Into the Radius 1 — UE4SS LuaMods root (Vortex / Paks override layout)
+    LuaMods = 'C:\Program Files (x86)\Steam\steamapps\common\IntoTheRadius'
+}
