@@ -1,11 +1,13 @@
 --[[
   Load player config.lua and merge with hard defaults from design.md.
+  Thumb controls never write this file.
 ]]
 
 local Paths = require("paths")
 
 local ConfigStore = {}
 
+--- Built-in defaults when config.lua is missing or incomplete.
 local HARD_DEFAULTS = {
     pinsDefaultShown = true,
     pinScale = 0.4,
@@ -17,8 +19,12 @@ local HARD_DEFAULTS = {
     },
 }
 
+--- Canonical cycle / config key order for loot kinds.
 local TYPE_ORDER = { "chests", "guns", "valuables", "artifacts" }
 
+--- Copy an RGB table; invalid input becomes white.
+--- @param c any color table with R/G/B or nil
+--- @return { R: number, G: number, B: number }
 local function deepCopyColor(c)
     if type(c) ~= "table" then
         return { R = 255, G = 255, B = 255 }
@@ -30,6 +36,10 @@ local function deepCopyColor(c)
     }
 end
 
+--- Merge enabled/color from src into dst type entry (mutates dst).
+--- @param dst table destination type config { enabled, color }
+--- @param src table|nil partial overrides from file
+--- @return table dst
 local function mergeType(dst, src)
     if type(src) ~= "table" then
         return dst
@@ -43,6 +53,9 @@ local function mergeType(dst, src)
     return dst
 end
 
+--- Load a Lua file that returns a table (config format).
+--- @param path string filesystem path
+--- @return table|nil parsed table, or nil on missing/invalid file
 local function readLuaTable(path)
     local f = io.open(path, "r")
     if not f then
@@ -65,7 +78,8 @@ local function readLuaTable(path)
     return nil
 end
 
---- @return table
+--- Load and merge config from disk; always returns a complete config table.
+--- @return table config with pinsDefaultShown, pinScale, types, typeOrder
 function ConfigStore.load()
     local cfg = {
         pinsDefaultShown = HARD_DEFAULTS.pinsDefaultShown,
@@ -105,6 +119,8 @@ function ConfigStore.load()
     return cfg
 end
 
+--- Return the canonical loot-type key order (shared with visibility cycle).
+--- @return string[]
 function ConfigStore.typeOrder()
     return TYPE_ORDER
 end

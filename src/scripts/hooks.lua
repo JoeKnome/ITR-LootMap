@@ -4,6 +4,9 @@
   UE4SS 3.0.1: do not RegisterHook UFunctions that are not yet in memory
   (early BPA_BaseItem hooks hard-fail). Attach after LoadMap / when the
   handheld map class is available.
+
+  Steam Frame: every D-pad press fires ThumbLeft+ThumbUp together — coalesce
+  into one cycle gesture. Hide is a step in that cycle (no ThumbDown).
 ]]
 
 local Util = require("util")
@@ -14,13 +17,13 @@ local Loot = require("loot")
 
 local Hooks = {}
 
+--- Candidate asset paths for BP_HandheldMap_C UFunctions.
 local CANDIDATE_MAP_OWNERS = {
     "/Game/ITR/BPs/Items/Equipment/HandheldMap/BP_HandheldMap.BP_HandheldMap_C",
     "/Game/ITR/BPs/Items/Equipment/BP_HandheldMap.BP_HandheldMap_C",
 }
 
--- ThumbUp/Left/Right live on BPA_BaseItem (types dump). No ThumbDown exists.
--- Exploration: D-pad up → ThumbUp (verified). Hook parent too, filter to handheld map.
+--- Parent item class paths for Thumb* (filter Context to handheld map).
 local CANDIDATE_BASE_ITEM_OWNERS = {
     "/Game/ITR/BPs/Items/BPA_BaseItem.BPA_BaseItem_C",
     "/Game/ITR/BPs/Items/Base/BPA_BaseItem.BPA_BaseItem_C",
@@ -29,20 +32,34 @@ local CANDIDATE_BASE_ITEM_OWNERS = {
 
 local lifecycleReady = false
 local loadHooksInstalled = false
+
+--- Paths already successfully RegisterHook'd this session.
+--- @type table<string, boolean>
 local hooked = {}
+
+--- Live discovered handheld map class path, when known.
+--- @type string|nil
 local discoveredMapClassPath = nil
 
+--- Bound config reference for hook callbacks.
 --- @type table|nil
 local configRef = nil
+
+--- Bound runtime visibility state for hook callbacks.
 --- @type table|nil
 local stateRef = nil
 
--- Steam Frame: every D-pad press fires ThumbLeft+ThumbUp together (never a
--- distinct Right/Down). Coalesce into one "thumb" gesture → cycle filters.
+--- True if a thumb UFunction fired in the current coalesce window.
 local thumbGesturePending = false
+
+--- True if a coalesce flush is already scheduled.
 local thumbFlushScheduled = false
+
+--- Coalesce window for multi-Thumb* spam from one D-pad press (ms).
 local THUMB_COALESCE_MS = 50
 
+--- Persist visibility state to runtime.lua.
+--- @return nil
 local function persistState()
     if not stateRef then
         return
@@ -50,6 +67,9 @@ local function persistState()
     RuntimeStore.save(stateRef)
 end
 
+--- Advance the filter cycle by delta and schedule a pin redraw.
+--- @param delta number +1 or -1
+--- @return nil
 local function applyCycle(delta)
     if not configRef or not stateRef then
         return
@@ -65,8 +85,11 @@ local function applyCycle(delta)
     MapService.scheduleThumbResync(configRef, stateRef, "cycle")
 end
 
+--- Record a Thumb* fire and schedule a coalesced forward cycle.
+--- @param dir string logical direction label ("up"|"left"|"right") for diagnostics
+--- @param via string owner path that received the hook
+--- @return nil
 local function noteThumb(dir, via)
-    -- Quiet raw spam: one line per coalesced gesture is enough in applyCycle.
     thumbGesturePending = true
     if thumbFlushScheduled then
         return
@@ -82,6 +105,9 @@ local function noteThumb(dir, via)
     end)
 end
 
+--- True if hook Context is a BP_HandheldMap instance.
+--- @param context any RegisterHook Context param
+--- @return boolean
 local function isHandheldMapContext(context)
     local obj = Util.unwrapParam(context)
     if not Util.isValidUObject(obj) then
@@ -91,6 +117,9 @@ local function isHandheldMapContext(context)
     return string.find(name, "HandheldMap", 1, true) ~= nil
 end
 
+--- True if StaticFindObject can see the UFunction (required before RegisterHook).
+--- @param fullPath string e.g. "/Game/.../BP_HandheldMap_C:ThumbUp"
+--- @return boolean
 local function ufunctionExists(fullPath)
     if type(StaticFindObject) ~= "function" then
         return false
@@ -103,6 +132,10 @@ local function ufunctionExists(fullPath)
     return ok and Util.isValidUObject(obj)
 end
 
+--- RegisterHook if the UFunction exists and we have not already hooked this path.
+--- @param fullPath string ClassPath:FunctionName
+--- @param callback function hook callback
+--- @return boolean true if hooked (now or previously)
 local function tryRegisterHook(fullPath, callback)
     if hooked[fullPath] then
         return true
@@ -120,6 +153,9 @@ local function tryRegisterHook(fullPath, callback)
     return ok
 end
 
+--- Extract "/Game/..." class asset path from a live UObject's class full name.
+--- @param obj any UObject instance
+--- @return string|nil asset path
 local function classAssetPathFromObject(obj)
     if not Util.isValidUObject(obj) then
         return nil
@@ -137,6 +173,8 @@ local function classAssetPathFromObject(obj)
     return string.match(full, "%s(/.+)$")
 end
 
+--- FindFirstOf BP_HandheldMap_C when present in the world.
+--- @return any|nil
 local function findFirstHandheldMap()
     local found = nil
     pcall(function()
@@ -148,7 +186,14 @@ local function findFirstHandheldMap()
     return nil
 end
 
+--- Hook ThumbUp/Left/Right on one owner class.
+--- @param owner string class asset path
+--- @param requireMapContext boolean if true, ignore non-handheld Context (BaseItem)
+--- @return nil
 local function registerThumbOnOwner(owner, requireMapContext)
+    --- Build a RegisterHook callback for one thumb direction.
+    --- @param dir string "up"|"left"|"right"
+    --- @return function
     local function wrap(dir)
         return function(Context)
             if requireMapContext and not isHandheldMapContext(Context) then
@@ -158,21 +203,24 @@ local function registerThumbOnOwner(owner, requireMapContext)
         end
     end
 
-    -- Types dump: ThumbUp / ThumbLeft / ThumbRight only (no ThumbDown).
     tryRegisterHook(owner .. ":ThumbUp", wrap("up"))
     tryRegisterHook(owner .. ":ThumbRight", wrap("right"))
     tryRegisterHook(owner .. ":ThumbLeft", wrap("left"))
 end
 
+--- Hook thumb gestures on the map class and candidate BaseItem parents.
+--- @param mapOwner string handheld map class path that accepted lifecycle hooks
+--- @return nil
 local function registerThumbHooks(mapOwner)
     registerThumbOnOwner(mapOwner, false)
     for _, base in ipairs(CANDIDATE_BASE_ITEM_OWNERS) do
         registerThumbOnOwner(base, true)
     end
-
-    -- Use/ThumbDown are not reliable on Steam Frame; hide is a step in the D-pad cycle.
 end
 
+--- Discover handheld map class and attach Inspect / OnMapEvent / SelectTab / Thumb*.
+--- Safe to call repeatedly; no-ops once lifecycleReady.
+--- @return boolean true if lifecycle hooks are attached
 function Hooks.registerLifecycle()
     if lifecycleReady then
         return true
@@ -180,6 +228,10 @@ function Hooks.registerLifecycle()
 
     local owners = {}
     local seen = {}
+
+    --- Append a unique owner path to the try list.
+    --- @param path string|nil
+    --- @return nil
     local function add(path)
         if path and not seen[path] then
             seen[path] = true
@@ -208,23 +260,19 @@ function Hooks.registerLifecycle()
             if Util.unwrapParam(On) == true then
                 MapService.scheduleUiResync(configRef, stateRef, "Inspect/open")
             else
-                -- Fully closed map only — do not treat as tab switch.
                 MapService.clearPins()
             end
         end) then
             got = true
         end
 
-        -- Local map tab selected.
         if tryRegisterHook(owner .. ":OnMapEvent", function()
             MapService.scheduleUiResync(configRef, stateRef, "OnMapEvent")
         end) then
             got = true
         end
 
-        -- Tab button (any tab). Ignore Tab arg (GetName can nullptr). Re-sync;
-        -- non-local tabs end up empty after clear+hub/filter or game HideMarkers
-        -- then a follow-up OnMapEvent refreshes local when appropriate.
+        -- Ignore Tab arg (GetName can nullptr).
         if tryRegisterHook(owner .. ":SelectTab", function()
             MapService.scheduleUiResync(configRef, stateRef, "SelectTab")
         end) then
@@ -242,12 +290,16 @@ function Hooks.registerLifecycle()
     return false
 end
 
+--- Install LoadMap / InitGameState / BeginPlay hooks once for cold-load attach.
+--- @return nil
 function Hooks.installLoadHooks()
     if loadHooksInstalled then
         return
     end
     loadHooksInstalled = true
 
+    --- After a load transition: reset stash session and retry lifecycle attach.
+    --- @return nil
     local function afterLoad()
         Loot.resetSession()
         ExecuteWithDelay(500, function()
@@ -287,8 +339,10 @@ function Hooks.installLoadHooks()
     end
 end
 
---- @param config table
---- @param state table
+--- Bind config/state refs and start load + lifecycle hook installation.
+--- @param config table merged config from ConfigStore.load
+--- @param state { shown: boolean, category: string } from RuntimeStore.load
+--- @return nil
 function Hooks.bind(config, state)
     configRef = config
     stateRef = state

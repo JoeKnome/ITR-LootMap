@@ -2,6 +2,11 @@
 
 ITR + UE4SS Lua workspace for **LootMap**. Game dumps and UE4SS binaries stay **out of git** and out of the shipped mod package.
 
+## Coding standards (AI + human)
+
+- **Doc every function** — including `local` helpers: purpose, every `---@param`, every `---@return` (see `.cursor/rules/lua-doc-comments.mdc`).
+- **Semver** — bump `src/scripts/version.lua` on every shippable edit; load log must print `vX.Y.Z`.
+
 ## Layout
 
 | Path | Role | In git? | In mod package? |

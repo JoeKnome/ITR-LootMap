@@ -1,11 +1,14 @@
 --[[
-  Shared UE4SS / UObject helpers. Keep this free of mod policy (no pin rules).
+  Shared UE4SS / UObject helpers.
+  Keep this free of mod policy (no pin rules, no visibility, no I/O paths).
 ]]
 
 local Util = {}
 
---- @param value any
---- @return boolean
+--- Return whether a value is a live UE4SS UObject (userdata + IsValid()).
+--- Never call methods on values that fail this check.
+--- @param value any candidate object
+--- @return boolean true only when userdata and IsValid() reports true
 function Util.isValidUObject(value)
     if type(value) ~= "userdata" then
         return false
@@ -16,7 +19,9 @@ function Util.isValidUObject(value)
     return ok and valid == true
 end
 
---- @param v any
+--- Copy X/Y/Z from a vector-like userdata or table into a plain Lua table.
+--- Missing components become 0.
+--- @param v any FVector-like userdata, {X,Y,Z} table, or other
 --- @return { X: number, Y: number, Z: number }
 function Util.vec3(v)
     if type(v) ~= "userdata" and type(v) ~= "table" then
@@ -29,9 +34,10 @@ function Util.vec3(v)
     }
 end
 
---- Unwrap UE4SS out-params / TSharedRef-style wrappers when present.
---- @param value any
---- @return any
+--- Unwrap UE4SS out-params / shared-ref wrappers that expose `:get()`.
+--- Non-userdata values (and userdata without get) are returned unchanged.
+--- @param value any hook Context / out-param / plain value
+--- @return any unwrapped object or the original value
 function Util.unwrapParam(value)
     if value == nil then
         return nil
@@ -50,8 +56,9 @@ function Util.unwrapParam(value)
     return value
 end
 
---- @param tag any
---- @return string
+--- Best-effort string for an FGameplayTag (or similar) without crashing UE4SS.
+--- @param tag any FGameplayTag userdata, string, or nil
+--- @return string tag name, or "" on failure
 function Util.tagToString(tag)
     if tag == nil then
         return ""
@@ -77,9 +84,10 @@ function Util.tagToString(tag)
     return ""
 end
 
---- FString → Lua string. Never use tostring() on FString (yields "FString: 0x…").
---- @param value any
---- @return string
+--- Convert an FString (or Lua string) to a Lua string.
+--- Never use tostring() on FString — it yields "FString: 0x…".
+--- @param value any FString userdata, string, or nil
+--- @return string contents, or "" on failure
 function Util.fstringToLua(value)
     if value == nil then
         return ""
@@ -99,8 +107,10 @@ function Util.fstringToLua(value)
     return ""
 end
 
---- @param actor any
---- @return string
+--- Short class leaf from GetFullName (e.g. "BP_Foo_C").
+--- Prefer this over GetName() — GetName hard-faults on some nullptr instances.
+--- @param actor any UObject
+--- @return string class leaf, or "" if invalid
 function Util.shortClassName(actor)
     if not Util.isValidUObject(actor) then
         return ""
@@ -111,13 +121,13 @@ function Util.shortClassName(actor)
     if not ok or type(full) ~= "string" then
         return ""
     end
-    -- "BP_Foo_C /Game/.../BP_Foo.BP_Foo_C" → BP_Foo_C
     local leaf = string.match(full, "([^%s%.]+)$")
     return leaf or full
 end
 
---- @param actor any
---- @return { X: number, Y: number, Z: number }|nil
+--- Read actor world location via K2_GetActorLocation when safe.
+--- @param actor any AActor
+--- @return { X: number, Y: number, Z: number }|nil location, or nil if unavailable
 function Util.tryActorLocation(actor)
     if not Util.isValidUObject(actor) then
         return nil
@@ -131,9 +141,10 @@ function Util.tryActorLocation(actor)
     return nil
 end
 
---- @param obj any
---- @param field string
---- @return boolean|nil
+--- Read a boolean field from a UObject without throwing.
+--- @param obj any UObject
+--- @param field string property name
+--- @return boolean|nil field value, or nil if missing / not boolean
 function Util.readBool(obj, field)
     if not Util.isValidUObject(obj) then
         return nil
@@ -147,16 +158,16 @@ function Util.readBool(obj, field)
     return nil
 end
 
---- FindAllOf wrapper that tolerates 0 hits / errors.
---- @param className string
---- @param fn fun(actor: any)
+--- Call fn for each FindAllOf hit, tolerating 0 results and single-userdata returns.
+--- @param className string UE class short name (e.g. "BPA_Stash_C")
+--- @param fn fun(actor: any) callback per valid actor
+--- @return nil
 function Util.foreachFound(className, fn)
     local ok, found = pcall(FindAllOf, className)
     if not ok or found == nil then
         return
     end
     if type(found) == "userdata" then
-        -- Single hit sometimes returned as bare UObject
         if Util.isValidUObject(found) then
             fn(found)
         end
@@ -172,7 +183,8 @@ function Util.foreachFound(className, fn)
     end
 end
 
---- @return number
+--- Monotonic-ish millisecond clock for debouncing (os.clock based).
+--- @return number milliseconds since Lua VM start (approx)
 function Util.nowMs()
     return math.floor(os.clock() * 1000)
 end

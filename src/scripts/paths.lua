@@ -2,14 +2,21 @@
   Resolve on-disk paths for LootMap config / runtime.
 
   ITR runs UE4SS from Content/Paks (override). CWD is typically Win64, so we try
-  several relative candidates. First writable/readable hit wins and is cached.
+  several relative candidates. First readable hit wins and is cached.
 ]]
 
 local Paths = {}
 
+--- Deployed mod folder name under LuaMods (must match package / mods.txt).
 local MOD_FOLDER = "LootMap"
+
+--- Cached absolute-or-relative root once discovered.
+--- @type string|nil
 local cachedRoot = nil
 
+--- Build ordered candidate paths for the LootMap mod root.
+--- Prefers IterateGameDirectories absolute hits when available.
+--- @return string[] candidate directory paths (forward-slash friendly)
 local function candidateRoots()
     local list = {
         "./LuaMods/" .. MOD_FOLDER,
@@ -18,13 +25,17 @@ local function candidateRoots()
         "./Content/Paks/LuaMods/" .. MOD_FOLDER,
     }
 
-    -- Prefer absolute path from UE4SS directory walk when available.
     if type(IterateGameDirectories) == "function" then
         pcall(function()
             local tree = IterateGameDirectories()
             if tree == nil then
                 return
             end
+
+            --- Depth-limited walk of IterateGameDirectories tree for MOD_FOLDER.
+            --- @param node table directory node
+            --- @param depth integer current depth
+            --- @return nil
             local function walk(node, depth)
                 if node == nil or depth > 8 then
                     return
@@ -38,6 +49,7 @@ local function candidateRoots()
                     end
                 end
             end
+
             walk(tree, 0)
         end)
     end
@@ -45,6 +57,9 @@ local function candidateRoots()
     return list
 end
 
+--- Return whether path looks like a deployed LootMap root (enabled.txt or main.lua).
+--- @param path string directory to probe
+--- @return boolean
 local function dirLooksLikeModRoot(path)
     local f = io.open(path .. "/enabled.txt", "r")
     if f then
@@ -64,7 +79,8 @@ local function dirLooksLikeModRoot(path)
     return false
 end
 
---- @return string|nil
+--- Resolve and cache the LootMap mod root directory for config/runtime I/O.
+--- @return string|nil mod root path (may be a best-effort candidate if not found yet)
 function Paths.modRoot()
     if cachedRoot and dirLooksLikeModRoot(cachedRoot) then
         return cachedRoot
@@ -76,16 +92,17 @@ function Paths.modRoot()
             return cachedRoot
         end
     end
-    -- Last resort: first candidate (deploy may create files on write).
     cachedRoot = candidateRoots()[1]
     return cachedRoot
 end
 
+--- Full path to player-editable config.lua.
 --- @return string
 function Paths.configFile()
     return Paths.modRoot() .. "/config.lua"
 end
 
+--- Full path to mod-owned runtime.lua (visibility persistence).
 --- @return string
 function Paths.runtimeFile()
     return Paths.modRoot() .. "/runtime.lua"

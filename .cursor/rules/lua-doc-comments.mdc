@@ -1,0 +1,34 @@
+---
+description: Require thorough Lua doc comments on every function (including local/private)
+alwaysApply: true
+---
+
+# Lua documentation standard
+
+Every Lua function in this project — **including `local` / private helpers** — must have thorough EmmyLua / LuaLS annotations.
+
+## Required for each function
+
+1. A short description of purpose and any non-obvious behavior or constraints.
+2. `---@param name type` for **every** parameter (use `any` only when UE4SS userdata truly has no better type).
+3. `---@return type` for every return value (use multiple `---@return` lines when returning more than one).
+4. Optional `---@param name type|nil` / `?` when nil is allowed; note side effects (I/O, hooks, game thread) in the description.
+
+## Style
+
+```lua
+--- Convert authoring RGB (0–255) to an Unreal LinearColor tint table.
+--- @param rgb { R: number, G: number, B: number } 8-bit channels from config
+--- @return { R: number, G: number, B: number, A: number } linear color, A=1
+local function tintFromRgb255(rgb)
+```
+
+- Prefer `---` block comments immediately above the function.
+- Document module-level tables’ public API the same way (`function M.foo`).
+- Keep comments accurate when changing behavior; update docs in the same edit.
+- Do not skip locals because they are “obvious” — document them anyway.
+
+## Also
+
+- Bump `src/scripts/version.lua` (semver) on every shippable edit and ensure load logs print it.
+- Never `require` UE4SS type dump files or `ue4ss-shared` stubs from mod code (IntelliSense only).

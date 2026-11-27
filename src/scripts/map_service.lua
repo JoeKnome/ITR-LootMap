@@ -10,27 +10,38 @@ local Visibility = require("visibility")
 
 local MapService = {}
 
--- Tab/open must land after HideMarkers, but stay snappy in VR.
+--- Delay after map open / tab before placing pins (after game HideMarkers).
 local MAP_UI_RESYNC_DELAY_MS = 40
+
+--- Delay after thumb filter change before redraw.
 local THUMB_RESYNC_DELAY_MS = 40
 
+--- True while a resync is running on the game thread.
 local busy = false
+
+--- Monotonic token so only the latest scheduled resync runs.
 local pendingToken = 0
+
+--- Last UI schedule time (ms) for debounce.
 local lastUiScheduleMs = 0
+
+--- Minimum gap between UI-triggered scheduleUiResync calls.
 local UI_SCHEDULE_DEBOUNCE_MS = 100
 
+--- True if string contains "Hub" (case-sensitive substring).
+--- @param s any
+--- @return boolean
 local function nameHasHub(s)
     return type(s) == "string" and string.find(s, "Hub", 1, true) ~= nil
 end
 
 --- True when the player is at the hub / base (not a Radius zone).
---- Prefers Level.Zone.* map tags as "in zone"; otherwise looks for Hub in world/map names.
+--- Prefers Level.Zone.* map tags as "in zone"; otherwise looks for Hub in names.
 --- @return boolean
 function MapService.isHubWorld()
     local map = Pins.getCurrentMap()
     if Util.isValidUObject(map) then
         local tag = Util.tagToString(map.MapLevelTag)
-        -- Field maps use Level.Zone.<Name> (Buffer, Castle, …).
         if string.find(tag, "Level.Zone.", 1, true) == 1 then
             return false
         end
@@ -59,7 +70,6 @@ function MapService.isHubWorld()
                 worldName = world:GetFullName() or ""
             end)
         end
-        -- Streaming: persistent name may be the project; outer levels often include L_Hub.
         if nameHasHub(worldName) then
             return true
         end
@@ -68,9 +78,12 @@ function MapService.isHubWorld()
     return false
 end
 
---- @param config table
---- @param state table
---- @param source string
+--- Clear and rebuild loot pins for the current visibility filter (game thread).
+--- Skips hub worlds and respects hidden state. No-ops if already busy.
+--- @param config table merged config
+--- @param state { shown: boolean, category: string } visibility state
+--- @param source string log label (e.g. "ui:SelectTab", "thumb:cycle")
+--- @return nil
 function MapService.resync(config, state, source)
     if busy then
         return
@@ -107,6 +120,12 @@ function MapService.resync(config, state, source)
     end)
 end
 
+--- Schedule a delayed resync; newer schedules invalidate older tokens.
+--- @param config table
+--- @param state { shown: boolean, category: string }
+--- @param source string log label prefix already applied by callers
+--- @param delayMs integer delay before resync
+--- @return nil
 local function schedule(config, state, source, delayMs)
     pendingToken = pendingToken + 1
     local token = pendingToken
@@ -120,10 +139,11 @@ local function schedule(config, state, source, delayMs)
     end)
 end
 
---- After map open / local tab — wait for HideMarkers to finish.
+--- Debounced delayed resync after map open / local tab (waits for HideMarkers).
 --- @param config table
---- @param state table
---- @param source string
+--- @param state { shown: boolean, category: string }
+--- @param source string event name (Inspect/open, OnMapEvent, SelectTab)
+--- @return nil
 function MapService.scheduleUiResync(config, state, source)
     local t = Util.nowMs()
     if (t - lastUiScheduleMs) < UI_SCHEDULE_DEBOUNCE_MS then
@@ -133,19 +153,26 @@ function MapService.scheduleUiResync(config, state, source)
     schedule(config, state, "ui:" .. source, MAP_UI_RESYNC_DELAY_MS)
 end
 
---- After thumb visibility change — snappy redraw of current filter.
+--- Delayed resync after thumb filter change (snappy redraw).
 --- @param config table
---- @param state table
---- @param source string
+--- @param state { shown: boolean, category: string }
+--- @param source string event name (e.g. "cycle")
+--- @return nil
 function MapService.scheduleThumbResync(config, state, source)
     schedule(config, state, "thumb:" .. source, THUMB_RESYNC_DELAY_MS)
 end
 
---- @deprecated use scheduleUiResync
+--- Alias for scheduleUiResync (older call sites).
+--- @param config table
+--- @param state { shown: boolean, category: string }
+--- @param source string
+--- @return nil
 function MapService.scheduleResync(config, state, source)
     MapService.scheduleUiResync(config, state, source)
 end
 
+--- Hide all mod loot pins without a full loot scan.
+--- @return nil
 function MapService.clearPins()
     Pins.clear()
 end

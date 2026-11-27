@@ -7,6 +7,9 @@ local Paths = require("paths")
 
 local RuntimeStore = {}
 
+--- Load a Lua file that returns a table.
+--- @param path string filesystem path
+--- @return table|nil
 local function readLuaTable(path)
     local f = io.open(path, "r")
     if not f then
@@ -28,6 +31,9 @@ local function readLuaTable(path)
     return nil
 end
 
+--- Serialize visibility state to a Lua return-table source string.
+--- @param state { shown: boolean, category: string } runtime visibility
+--- @return string file body
 local function serialize(state)
     local cat = state.category
     if type(cat) ~= "string" then
@@ -40,8 +46,8 @@ local function serialize(state)
     )
 end
 
---- Seed from config when runtime file is absent.
---- @param config table
+--- Load runtime visibility; seed from config when the file is absent.
+--- @param config table merged config (uses pinsDefaultShown on first run)
 --- @return { shown: boolean, category: string }
 function RuntimeStore.load(config)
     local path = Paths.runtimeFile()
@@ -69,8 +75,9 @@ function RuntimeStore.load(config)
     }
 end
 
+--- Persist visibility state to runtime.lua (does not touch config.lua).
 --- @param state { shown: boolean, category: string }
---- @return boolean
+--- @return boolean true if write succeeded
 function RuntimeStore.save(state)
     local path = Paths.runtimeFile()
     local f = io.open(path, "w")

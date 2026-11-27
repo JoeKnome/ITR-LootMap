@@ -3,15 +3,16 @@
 
   Steam Frame / ITR: every D-pad press fires the same ThumbLeft+ThumbUp pair.
   One thumb gesture cycles: all → each type → hidden → wrap.
-  (Map Use is unreliable / unused on this controller; hide lives in the cycle.)
 ]]
 
 local Visibility = {}
 
+--- Sentinel key in the cycle sequence meaning "pins hidden".
 local HIDE_SENTINEL = "__hidden__"
 
---- @param config table
---- @return string[]
+--- List config-enabled loot kind keys in canonical order.
+--- @param config table merged config with types + typeOrder
+--- @return string[] enabled kind keys
 local function enabledTypes(config)
     local list = {}
     for _, key in ipairs(config.typeOrder) do
@@ -23,9 +24,9 @@ local function enabledTypes(config)
     return list
 end
 
---- Sequence: all, each enabled type, then hidden.
---- @param config table
---- @return string[]
+--- Build the full cycle sequence including "all" and the hide sentinel.
+--- @param config table merged config
+--- @return string[] sequence keys
 local function filterSequence(config)
     local seq = { "all" }
     for _, key in ipairs(enabledTypes(config)) do
@@ -35,6 +36,10 @@ local function filterSequence(config)
     return seq
 end
 
+--- Find 1-based index of value in list, or nil.
+--- @param list any[]
+--- @param value any
+--- @return integer|nil
 local function indexOf(list, value)
     for i, v in ipairs(list) do
         if v == value then
@@ -44,7 +49,9 @@ local function indexOf(list, value)
     return nil
 end
 
---- Current position in the cycle (hidden uses sentinel).
+--- Map current visibility state to a sequence key (hide → sentinel).
+--- @param state { shown: boolean, category: string }
+--- @return string sequence key
 local function currentSeqKey(state)
     if not state.shown then
         return HIDE_SENTINEL
@@ -52,9 +59,10 @@ local function currentSeqKey(state)
     return state.category or "all"
 end
 
---- @param config table
---- @param state table
---- @return string[] kinds to draw (empty if hidden)
+--- Kinds that should be drawn for the current visibility state.
+--- @param config table merged config
+--- @param state { shown: boolean, category: string }
+--- @return string[] kind keys (empty when hidden)
 function Visibility.activeTypes(config, state)
     if not state.shown then
         return {}
@@ -71,8 +79,11 @@ function Visibility.activeTypes(config, state)
     return enabled
 end
 
---- Advance/rewind through all → types → hidden → wrap.
---- @param delta number +1 or -1
+--- Advance or rewind through all → types → hidden → wrap. Mutates state.
+--- @param config table merged config
+--- @param state { shown: boolean, category: string } mutated in place
+--- @param delta number +1 forward, -1 backward
+--- @return { shown: boolean, category: string } same state table
 function Visibility.cycleFilter(config, state, delta)
     local seq = filterSequence(config)
     local idx = indexOf(seq, currentSeqKey(state)) or 1
@@ -86,7 +97,7 @@ function Visibility.cycleFilter(config, state, delta)
     local nextKey = seq[idx]
     if nextKey == HIDE_SENTINEL then
         state.shown = false
-        -- Keep state.category as the last visible filter for restore / logging.
+        -- Keep state.category as the last visible filter for logging / restore.
     else
         state.shown = true
         state.category = nextKey
@@ -94,16 +105,27 @@ function Visibility.cycleFilter(config, state, delta)
     return state
 end
 
+--- Alias for cycleFilter (historical name).
+--- @param config table
+--- @param state { shown: boolean, category: string }
+--- @param delta number
+--- @return { shown: boolean, category: string }
 function Visibility.cycle(config, state, delta)
     return Visibility.cycleFilter(config, state, delta)
 end
 
+--- Force shown + category "all".
+--- @param state { shown: boolean, category: string } mutated
+--- @return { shown: boolean, category: string }
 function Visibility.showAll(state)
     state.shown = true
     state.category = "all"
     return state
 end
 
+--- Toggle shown flag; category unchanged.
+--- @param state { shown: boolean, category: string } mutated
+--- @return { shown: boolean, category: string }
 function Visibility.toggleHidden(state)
     state.shown = not state.shown
     return state

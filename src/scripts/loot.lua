@@ -2,22 +2,30 @@
   World loot collection (current loaded level only).
 
   Recipes validated in docs/exploration/loot-identification.md.
-  Returns pin descriptors: { kind, world, tag } — appearance applied later.
+  Returns pin descriptors: { kind, world, tag } — appearance applied later by pins.lua.
 ]]
 
 local Util = require("util")
 
 local Loot = {}
 
--- Session memory: stash InstanceId strings seen open (OpenedIDs TArray is unsafe on UE4SS 3.0.1).
+--- Session memory: stash InstanceId strings seen open.
+--- (OpenedIDs TArray is unsafe to walk on UE4SS 3.0.1.)
+--- @type table<string, boolean>
 local openedStashIds = {}
 
+--- Record a stash InstanceId as opened for this play session.
+--- @param id string|nil InstanceId string
+--- @return nil
 local function markStashOpened(id)
     if id ~= nil and id ~= "" then
         openedStashIds[id] = true
     end
 end
 
+--- Heuristic: attach-parent / actor name looks like player inventory gear.
+--- @param name string class or attach name
+--- @return boolean
 local function nameLooksOwned(name)
     if type(name) ~= "string" or name == "" then
         return false
@@ -33,6 +41,9 @@ local function nameLooksOwned(name)
         or string.find(lower, "inventory", 1, true)
 end
 
+--- Heuristic: inventory HolderID tag indicates player possession.
+--- @param holderId string gameplay tag string
+--- @return boolean
 local function holderIdLooksOwned(holderId)
     if type(holderId) ~= "string" or holderId == "" then
         return false
@@ -41,8 +52,11 @@ local function holderIdLooksOwned(holderId)
         or holderId == "Item.Artifact"
 end
 
+--- Short name of the actor's attach parent, or "".
+--- Avoids GetName() (nullptr hard-fault); uses GetFullName via shortClassName.
+--- @param actor any AActor
+--- @return string
 local function tryAttachParentName(actor)
-    -- GetName() hard-faults on some attach parents (nullptr UObject); GetFullName via shortClassName is pcall-safe.
     local ok, parent = pcall(function()
         return actor:GetAttachParentActor()
     end)
@@ -52,6 +66,10 @@ local function tryAttachParentName(actor)
     return Util.shortClassName(parent)
 end
 
+--- Whether a VR gripping controller reports holding the actor.
+--- @param controller any UVRController / gripping controller or nil
+--- @param actor any item actor
+--- @return boolean
 local function controllerHoldsActor(controller, actor)
     if not Util.isValidUObject(controller) or not Util.isValidUObject(actor) then
         return false
@@ -62,6 +80,9 @@ local function controllerHoldsActor(controller, actor)
     return ok and held == true
 end
 
+--- True if either gripping controller currently holds the actor.
+--- @param actor any item actor
+--- @return boolean
 local function isReallyHeldInHand(actor)
     if controllerHoldsActor(actor.GrippingController, actor) then
         return true
@@ -72,6 +93,9 @@ local function isReallyHeldInHand(actor)
     return false
 end
 
+--- Read inventory HolderID tag string for an item actor.
+--- @param actor any BPA_BaseItem-like actor
+--- @return string HolderID tag or ""
 local function readHolderId(actor)
     local holderId = ""
     pcall(function()
@@ -86,6 +110,9 @@ local function readHolderId(actor)
     return holderId
 end
 
+--- True if the item is on the player (hand, holster, pouch, etc.).
+--- @param actor any item actor
+--- @return boolean
 local function itemIsOwned(actor)
     if isReallyHeldInHand(actor) then
         return true
@@ -99,6 +126,9 @@ local function itemIsOwned(actor)
     return false
 end
 
+--- True if the actor is a visible, collision-enabled world instance (not dormant).
+--- @param actor any AActor
+--- @return boolean
 local function itemIsActiveWorld(actor)
     if Util.readBool(actor, "bHidden") == true then
         return false
@@ -113,6 +143,8 @@ local function itemIsActiveWorld(actor)
     return true
 end
 
+--- Scan active stashes and update the session opened-id set from door state.
+--- @return table[] list of { actor, body, loc, opened, kind }
 local function collectActiveStashes()
     local list = {}
     Util.foreachFound("BPA_Stash_C", function(stash)
@@ -146,6 +178,11 @@ local function collectActiveStashes()
     return list
 end
 
+--- True if actor overlaps an unopened stash (or its StorageBody).
+--- Used to suppress content pins until the chest is opened.
+--- @param actor any item actor
+--- @param stashes table[] from collectActiveStashes
+--- @return boolean
 local function overlapsUnopenedStash(actor, stashes)
     for _, stash in ipairs(stashes) do
         if not stash.opened then
@@ -168,19 +205,22 @@ local function overlapsUnopenedStash(actor, stashes)
     return false
 end
 
+--- True if ItemTypeTag is under Item.Special.Valuables.
+--- @param tag string
+--- @return boolean
 local function valuableTagOk(tag)
     return type(tag) == "string" and string.find(tag, "Item.Special.Valuables", 1, true) == 1
 end
 
---- @param activeKinds table|string[] list or set of kind keys to include
---- @return table[] pins
+--- Collect pin descriptors for the requested loot kinds in the loaded world.
+--- @param activeKinds string[]|table array of kind keys, and/or set-style { chests = true, ... }
+--- @return table[] pins as { kind: string, world: {X,Y,Z}, tag: string }
 function Loot.collect(activeKinds)
     local want = {}
     if type(activeKinds) == "table" then
         for _, k in ipairs(activeKinds) do
             want[k] = true
         end
-        -- Also allow set-style tables
         for k, v in pairs(activeKinds) do
             if type(k) == "string" and v == true then
                 want[k] = true
@@ -193,7 +233,6 @@ function Loot.collect(activeKinds)
 
     if want.chests then
         for _, stash in ipairs(stashes) do
-            -- Opened chests: pin cleared; contents may still pin as guns/valuables.
             if not stash.opened and stash.loc then
                 table.insert(pins, {
                     kind = "chests",
@@ -280,6 +319,8 @@ function Loot.collect(activeKinds)
     return pins
 end
 
+--- Clear session opened-stash memory (call on level / save load).
+--- @return nil
 function Loot.resetSession()
     openedStashIds = {}
 end
