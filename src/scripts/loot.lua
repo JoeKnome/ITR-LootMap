@@ -42,13 +42,14 @@ local function holderIdLooksOwned(holderId)
 end
 
 local function tryAttachParentName(actor)
+    -- GetName() hard-faults on some attach parents (nullptr UObject); GetFullName via shortClassName is pcall-safe.
     local ok, parent = pcall(function()
         return actor:GetAttachParentActor()
     end)
-    if ok and Util.isValidUObject(parent) then
-        return Util.shortClassName(parent) .. " " .. (Util.fstringToLua(parent.GetName and parent:GetName()) or "")
+    if not ok or not Util.isValidUObject(parent) then
+        return ""
     end
-    return ""
+    return Util.shortClassName(parent)
 end
 
 local function controllerHoldsActor(controller, actor)
