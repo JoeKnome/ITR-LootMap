@@ -325,4 +325,31 @@ function Loot.resetSession()
     openedStashIds = {}
 end
 
+--- Which config-enabled loot kinds currently have at least one world instance.
+--- Runs one collect over all enabled kinds (same cost as a full "all" resync scan).
+--- @param config table merged config with types + typeOrder
+--- @return table<string, boolean> set of kind keys that are present
+function Loot.presentKinds(config)
+    local kinds = {}
+    if type(config) ~= "table" or type(config.typeOrder) ~= "table" then
+        return kinds
+    end
+    for _, key in ipairs(config.typeOrder) do
+        local t = config.types and config.types[key]
+        if t and t.enabled then
+            table.insert(kinds, key)
+        end
+    end
+    local present = {}
+    if #kinds == 0 then
+        return present
+    end
+    for _, pin in ipairs(Loot.collect(kinds)) do
+        if pin.kind then
+            present[pin.kind] = true
+        end
+    end
+    return present
+end
+
 return Loot

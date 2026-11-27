@@ -24,13 +24,17 @@ local function enabledTypes(config)
     return list
 end
 
---- Build the full cycle sequence including "all" and the hide sentinel.
+--- Build the cycle sequence: all → present kinds only → hidden.
+--- Kinds with zero world instances are omitted when presentKinds is provided.
 --- @param config table merged config
+--- @param presentKinds table<string, boolean>|nil set of kinds with count > 0; nil = include all enabled
 --- @return string[] sequence keys
-local function filterSequence(config)
+local function filterSequence(config, presentKinds)
     local seq = { "all" }
     for _, key in ipairs(enabledTypes(config)) do
-        table.insert(seq, key)
+        if presentKinds == nil or presentKinds[key] then
+            table.insert(seq, key)
+        end
     end
     table.insert(seq, HIDE_SENTINEL)
     return seq
@@ -79,14 +83,20 @@ function Visibility.activeTypes(config, state)
     return enabled
 end
 
---- Advance or rewind through all → types → hidden → wrap. Mutates state.
+--- Advance or rewind through all → non-empty types → hidden → wrap. Mutates state.
 --- @param config table merged config
 --- @param state { shown: boolean, category: string } mutated in place
 --- @param delta number +1 forward, -1 backward
+--- @param presentKinds table<string, boolean>|nil kinds with ≥1 instance; nil keeps all enabled kinds
 --- @return { shown: boolean, category: string } same state table
-function Visibility.cycleFilter(config, state, delta)
-    local seq = filterSequence(config)
-    local idx = indexOf(seq, currentSeqKey(state)) or 1
+function Visibility.cycleFilter(config, state, delta, presentKinds)
+    local seq = filterSequence(config, presentKinds)
+    local key = currentSeqKey(state)
+    local idx = indexOf(seq, key)
+    if not idx then
+        -- Current single-type filter is empty (or unknown): step from "all".
+        idx = 1
+    end
     idx = idx + delta
     if idx < 1 then
         idx = #seq
@@ -109,9 +119,10 @@ end
 --- @param config table
 --- @param state { shown: boolean, category: string }
 --- @param delta number
+--- @param presentKinds table<string, boolean>|nil
 --- @return { shown: boolean, category: string }
-function Visibility.cycle(config, state, delta)
-    return Visibility.cycleFilter(config, state, delta)
+function Visibility.cycle(config, state, delta, presentKinds)
+    return Visibility.cycleFilter(config, state, delta, presentKinds)
 end
 
 --- Force shown + category "all".

@@ -70,7 +70,7 @@ Visibility changes persist in the **runtime settings** file (§4), not in config
 
 | Input | Behavior |
 | --- | --- |
-| **Any map D-pad / thumb gesture** | Cycle **forward**: `all` → chests → guns → valuables → artifacts → **hidden** → (wrap). |
+| **Any map D-pad / thumb gesture** | Cycle **forward**: `all` → each **non-empty** loot kind → **hidden** → (wrap). |
 
 `ThumbDown` / `Use` do not fire useful distinct events on Steam Frame. Hide is therefore a step in the same cycle (category remembered while hidden).
 
@@ -81,7 +81,7 @@ Visibility changes persist in the **runtime settings** file (§4), not in config
 - **Shown + single** — exactly one type in the cycle order.
 
 **Cycle order** (forward): All → Chests → Guns → Valuables → Artifacts → Hidden → (wrap).  
-Disabled types in config are skipped and never drawn.
+Disabled types in config are skipped. Kinds with **zero** instances on the current map are skipped for that gesture (re-scanned each cycle).
 
 ### Map open / tab
 

@@ -69,13 +69,15 @@ local function persistState()
 end
 
 --- Advance the filter cycle by delta and schedule a pin redraw.
+--- Skips loot kinds that currently have zero world instances.
 --- @param delta number +1 or -1
 --- @return nil
 local function applyCycle(delta)
     if not configRef or not stateRef then
         return
     end
-    Visibility.cycleFilter(configRef, stateRef, delta)
+    local present = Loot.presentKinds(configRef)
+    Visibility.cycleFilter(configRef, stateRef, delta, present)
     local label = stateRef.shown and tostring(stateRef.category) or "hidden"
     Log.debug("cycle → shown=%s filter=%s", tostring(stateRef.shown), label)
     persistState()
