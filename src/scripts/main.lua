@@ -1,6 +1,25 @@
--- LootMap — Into the Radius 1 (UE4SS Lua)
--- Stub load check only; product logic comes after design lock.
+--[[
+  LootMap — Into the Radius 1 (UE4SS Lua)
 
-local UEHelpers = require("UEHelpers")
+  Entry point only: load config/runtime, bind hooks. Behaviour lives in sibling modules.
+  Design: docs/design.md
+]]
 
-print("[LootMap] loaded\n")
+local ConfigStore = require("config_store")
+local RuntimeStore = require("runtime_store")
+local Hooks = require("hooks")
+
+local SCRIPT_VERSION = "v1.0.0"
+
+local config = ConfigStore.load()
+local state = RuntimeStore.load(config)
+
+Hooks.bind(config, state)
+
+print(string.format(
+    "[LootMap] %s ready | shown=%s category=%s scale=%.2f\n",
+    SCRIPT_VERSION,
+    tostring(state.shown),
+    tostring(state.category),
+    tonumber(config.pinScale) or 0.4
+))

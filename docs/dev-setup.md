@@ -7,7 +7,9 @@ ITR + UE4SS Lua workspace for **LootMap**. Game dumps and UE4SS binaries stay **
 | Path | Role | In git? | In mod package? |
 | --- | --- | --- | --- |
 | `src/scripts/` | Mod Lua source | yes | yes → `LootMap/Scripts/` |
+| `src/config.lua` | Player-editable defaults | yes | yes → `LootMap/config.lua` |
 | `src/enabled.txt` | ITR/Vortex Lua-mod marker | yes | yes |
+| *(game)* `runtime.lua` | Thumb visibility persistence | no | created in-game only |
 | `types/` | UE4SS **Generate Lua Types** dumps | **no** | no |
 | `ue4ss-shared/` | UE4SS `Types.lua` + `UEHelpers` for IntelliSense | **no** | no |
 | `local.paths.psd1` | Machine game path | **no** | no |

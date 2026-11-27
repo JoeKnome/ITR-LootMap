@@ -1,8 +1,8 @@
 # Loot Map — Design
 
-Status: **draft — awaiting approval**  
+Status: **approved — implementing**  
 Scope: Into the Radius 1 (2.7), UE4SS Lua mod, **handheld local map only** (`BP_Map_CurrentLevel_C`).  
-Exploration: concluded in test mod; findings live under `docs/exploration/`. This document is the product design for the real mod. **No implementation until this design is settled.**
+Exploration: concluded in test mod; findings live under `docs/exploration/`. Implementation plan: `docs/superpowers/plans/2026-11-27-lootmap-implementation.md`.
 
 ---
 
@@ -173,12 +173,15 @@ Exploration established a short delayed resync after map open / map events as th
 
 ---
 
-## 8. Open points (resolve before or during implementation plan)
+## 8. Implementation notes (resolved)
 
-- Exact config and runtime-settings file names/paths.  
-- How to detect “current map is hub” reliably (level tag / map class / world name—confirm from exploration dumps).  
-- MissionStart intrinsic color sample (measure baked tint once; bake compensation constants into the mod).  
-- Confirm MissionStart does not conflict unacceptably with real mission start markers in normal play; document fallback (`Custom_1`) only if needed.
+| Topic | Choice |
+| --- | --- |
+| Config path | `<LuaMods>/LootMap/config.lua` (shipped from `src/config.lua`) |
+| Runtime path | `<LuaMods>/LootMap/runtime.lua` (mod-written; not in git) |
+| Hub detect | Not hub if `MapLevelTag` is `Level.Zone.*`; else Hub in map/world name |
+| Intrinsic tint | Auto-probe MissionStart image once; optional `missionStartIntrinsicRgb` in config |
+| MissionStart clash | Monitor in play; fallback to `Custom_1` only if needed |
 
 ---
 
