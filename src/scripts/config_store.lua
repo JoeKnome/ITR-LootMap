@@ -9,7 +9,6 @@ local ConfigStore = {}
 local HARD_DEFAULTS = {
     pinsDefaultShown = true,
     pinScale = 0.4,
-    missionStartIntrinsicRgb = nil,
     types = {
         chests = { enabled = true, color = { R = 255, G = 114, B = 33 } },
         guns = { enabled = true, color = { R = 5, G = 33, B = 248 } },
@@ -71,7 +70,6 @@ function ConfigStore.load()
     local cfg = {
         pinsDefaultShown = HARD_DEFAULTS.pinsDefaultShown,
         pinScale = HARD_DEFAULTS.pinScale,
-        missionStartIntrinsicRgb = HARD_DEFAULTS.missionStartIntrinsicRgb,
         types = {},
     }
     for _, key in ipairs(TYPE_ORDER) do
@@ -90,9 +88,6 @@ function ConfigStore.load()
         end
         if fileCfg.pinScale ~= nil then
             cfg.pinScale = tonumber(fileCfg.pinScale) or cfg.pinScale
-        end
-        if fileCfg.missionStartIntrinsicRgb ~= nil then
-            cfg.missionStartIntrinsicRgb = deepCopyColor(fileCfg.missionStartIntrinsicRgb)
         end
         if type(fileCfg.types) == "table" then
             for _, key in ipairs(TYPE_ORDER) do

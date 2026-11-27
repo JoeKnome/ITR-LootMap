@@ -47,8 +47,6 @@ Authoring values are 8-bit RGB. Unreal tints use normalized `0–1` channels (`R
 
 Colors are applied per pin via the marker widget image tint. Config may override each type’s color.
 
-**Intrinsic color compensation:** The MissionStart ring asset may already be tinted (not pure white). The mod must measure or otherwise account for that baked color and adjust the applied tint so the **on-paper result** matches the configured RGB as closely as possible—not a naive multiply that leaves a hue shift. Exact compensation method is an implementation detail; visual match to the table above is the requirement.
-
 ### Lifecycle of a pin
 
 | Event | Behavior |
@@ -180,7 +178,7 @@ Exploration established a short delayed resync after map open / map events as th
 | Config path | `<LuaMods>/LootMap/config.lua` (shipped from `src/config.lua`) |
 | Runtime path | `<LuaMods>/LootMap/runtime.lua` (mod-written; not in git) |
 | Hub detect | Not hub if `MapLevelTag` is `Level.Zone.*`; else Hub in map/world name |
-| Intrinsic tint | Auto-probe MissionStart image once; optional `missionStartIntrinsicRgb` in config |
+| Tint | Direct RGB→linear; no intrinsic color compensation |
 | MissionStart clash | Monitor in play; fallback to `Custom_1` only if needed |
 
 ---

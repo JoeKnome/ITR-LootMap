@@ -2,7 +2,7 @@
   LootMap player config (edit this file; thumb controls never overwrite it).
 
   Deployed next to the mod as:  <LuaMods>/LootMap/config.lua
-  Colors are 8-bit RGB (0–255). The mod converts and compensates for MissionStart's baked tint.
+  Colors are 8-bit RGB (0–255), applied directly as Unreal linear tint.
 ]]
 
 return {
@@ -11,10 +11,6 @@ return {
 
     -- UpdateMarker ScaleMultiplier for all loot pins.
     pinScale = 0.4,
-
-    -- Optional override if MissionStart's texture isn't white. nil = auto-probe once in-game.
-    -- Example measured baked tint: missionStartIntrinsicRgb = { R = 255, G = 255, B = 255 },
-    missionStartIntrinsicRgb = nil,
 
     types = {
         chests = {
