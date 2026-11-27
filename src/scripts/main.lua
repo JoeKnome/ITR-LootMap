@@ -5,11 +5,10 @@
   Design: docs/design.md
 ]]
 
+local VERSION = require("version")
 local ConfigStore = require("config_store")
 local RuntimeStore = require("runtime_store")
 local Hooks = require("hooks")
-
-local SCRIPT_VERSION = "v1.0.0"
 
 local config = ConfigStore.load()
 local state = RuntimeStore.load(config)
@@ -17,8 +16,8 @@ local state = RuntimeStore.load(config)
 Hooks.bind(config, state)
 
 print(string.format(
-    "[LootMap] %s ready | shown=%s category=%s scale=%.2f\n",
-    SCRIPT_VERSION,
+    "[LootMap] v%s ready | shown=%s category=%s scale=%.2f\n",
+    VERSION,
     tostring(state.shown),
     tostring(state.category),
     tonumber(config.pinScale) or 0.4

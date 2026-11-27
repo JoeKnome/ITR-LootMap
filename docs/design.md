@@ -64,23 +64,24 @@ Identification of chests, guns, valuables, and artifacts follows the recipes val
 
 ## 3. Controls
 
-Inputs are the VR face-button **thumb** directions (same bindings used in the test mod). Visibility changes from these controls persist in the **runtime settings** file (§4), not in config.
+Visibility changes persist in the **runtime settings** file (§4), not in config.
+
+**Steam Frame / ITR input reality:** Lua only sees `ThumbUp` / `ThumbLeft` / `ThumbRight` (no `ThumbDown`). On Steam Frame, every D-pad press invokes the same `ThumbLeft`+`ThumbUp` pair — directions are **not** distinguishable. Controls are therefore:
 
 | Input | Behavior |
 | --- | --- |
-| **Thumb right** | Cycle the single visible pin type **forward**. If pins were hidden, show pins and apply the new type. |
-| **Thumb left** | Cycle the single visible pin type **backward**. If pins were hidden, show pins and apply the new type. |
-| **Thumb up** | Show **all** enabled pin types. If pins were hidden, show them (all). |
-| **Thumb down** | Toggle **hide / show** pins. Hide preserves the current category (single type or “all”). Show restores that same category. |
+| **Any map D-pad / thumb gesture** | Cycle **forward**: `all` → chests → guns → valuables → artifacts → **hidden** → (wrap). |
+
+`ThumbDown` / `Use` do not fire useful distinct events on Steam Frame. Hide is therefore a step in the same cycle (category remembered while hidden).
 
 ### Visibility model
 
-- **Hidden** — no loot pins drawn; remembered mode is either `all` or a single type.
+- **Hidden** — no loot pins drawn; remembered category preserved for the next non-hidden step.
 - **Shown + all** — every config-enabled type.
 - **Shown + single** — exactly one type in the cycle order.
 
-**Cycle order** (forward): Chests → Guns → Valuables → Artifacts → (wrap).  
-Disabled types in config are skipped in the cycle and never drawn.
+**Cycle order** (forward): All → Chests → Guns → Valuables → Artifacts → Hidden → (wrap).  
+Disabled types in config are skipped and never drawn.
 
 ### Map open / tab
 

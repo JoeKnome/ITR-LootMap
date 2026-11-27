@@ -76,32 +76,6 @@ local function forceHide(widget)
     end)
 end
 
---- Probe MissionStart baked tint once (or use config override).
---- @param map any
---- @param config table
-function Pins.ensureColorIntrinsic(map, config)
-    if Colors.hasIntrinsic() then
-        return
-    end
-    if config.missionStartIntrinsicRgb then
-        Colors.setIntrinsicFromRgb255(config.missionStartIntrinsicRgb)
-        return
-    end
-    if not Util.isValidUObject(map) then
-        return
-    end
-    local widget = createMarkerOnMap(map, MARKER_MISSION_START)
-    if not widget then
-        return
-    end
-    forceShow(widget)
-    local _, img = tintWidget(widget, nil)
-    if img then
-        Colors.captureIntrinsicFromImage(img)
-    end
-    forceHide(widget)
-end
-
 --- @param map any
 --- @param world { X: number, Y: number, Z: number }
 --- @param rgb { R: number, G: number, B: number }
@@ -121,8 +95,7 @@ local function placeOne(map, world, rgb, scale)
         forceHide(widget)
         return false
     end
-    local tint = Colors.compensatedTint(rgb)
-    tintWidget(widget, tint)
+    tintWidget(widget, Colors.tintFromRgb255(rgb))
     table.insert(applied, widget)
     return true
 end
@@ -145,8 +118,6 @@ function Pins.apply(config, pinList)
     if not Util.isValidUObject(map) then
         return 0, "no-current-map"
     end
-
-    Pins.ensureColorIntrinsic(map, config)
 
     local scale = tonumber(config.pinScale) or 0.4
     local placed = 0

@@ -155,6 +155,10 @@ At mod load, discovery called `:get()` on userdata; UE4SS logs `UObject instance
 
 **Verified (user, Steam Frame):** With map in **left** hand, **D-pad up** fires the hooked `ThumbUp` scan. L3 does not. Acceptable for exploration; no further input work needed.
 
+### LootMap follow-up (2026-11-27)
+
+Raw hooks while pressing D-pad up/right/down/left (either hand): **every** press logged `ThumbLeft` then `ThumbUp` on `BP_HandheldMap_C`. `ThumbRight` never appeared; `ThumbDown` does not exist on BaseItem/HandheldMap. Distinct D-pad directions are **not** available to Lua on this stack — LootMap uses one coalesced thumb gesture to cycle filters.
+
 ---
 
 ## Context continuity

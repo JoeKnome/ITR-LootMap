@@ -10,12 +10,14 @@ local Visibility = require("visibility")
 
 local MapService = {}
 
-local MAP_RESYNC_DELAY_MS = 80
-local VR_DEBOUNCE_MS = 200
+-- Tab/open must land after HideMarkers, but stay snappy in VR.
+local MAP_UI_RESYNC_DELAY_MS = 40
+local THUMB_RESYNC_DELAY_MS = 40
 
 local busy = false
-local lastTriggerMs = 0
 local pendingToken = 0
+local lastUiScheduleMs = 0
+local UI_SCHEDULE_DEBOUNCE_MS = 100
 
 local function nameHasHub(s)
     return type(s) == "string" and string.find(s, "Hub", 1, true) ~= nil
@@ -105,26 +107,43 @@ function MapService.resync(config, state, source)
     end)
 end
 
---- Debounced delayed resync after map open / tab / loot events.
---- @param config table
---- @param state table
---- @param source string
-function MapService.scheduleResync(config, state, source)
-    local t = Util.nowMs()
-    if (t - lastTriggerMs) < VR_DEBOUNCE_MS then
-        return
-    end
-    lastTriggerMs = t
+local function schedule(config, state, source, delayMs)
     pendingToken = pendingToken + 1
     local token = pendingToken
     pcall(function()
-        ExecuteWithDelay(MAP_RESYNC_DELAY_MS, function()
+        ExecuteWithDelay(delayMs, function()
             if token ~= pendingToken then
                 return
             end
-            MapService.resync(config, state, "auto:" .. source)
+            MapService.resync(config, state, source)
         end)
     end)
+end
+
+--- After map open / local tab — wait for HideMarkers to finish.
+--- @param config table
+--- @param state table
+--- @param source string
+function MapService.scheduleUiResync(config, state, source)
+    local t = Util.nowMs()
+    if (t - lastUiScheduleMs) < UI_SCHEDULE_DEBOUNCE_MS then
+        return
+    end
+    lastUiScheduleMs = t
+    schedule(config, state, "ui:" .. source, MAP_UI_RESYNC_DELAY_MS)
+end
+
+--- After thumb visibility change — snappy redraw of current filter.
+--- @param config table
+--- @param state table
+--- @param source string
+function MapService.scheduleThumbResync(config, state, source)
+    schedule(config, state, "thumb:" .. source, THUMB_RESYNC_DELAY_MS)
+end
+
+--- @deprecated use scheduleUiResync
+function MapService.scheduleResync(config, state, source)
+    MapService.scheduleUiResync(config, state, source)
 end
 
 function MapService.clearPins()
