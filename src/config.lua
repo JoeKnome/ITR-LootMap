@@ -16,6 +16,12 @@ return {
     -- Hard default when the key is omitted is false.
     debugLogs = true,
 
+    -- Paper-map filter category label position (stock marker text is black).
+    filterLabel = {
+        x = -39, -- paper-local; +X up, +Y right — above coord row, bottom-right
+        y = 35,
+    },
+
     types = {
         chests = {
             enabled = true,

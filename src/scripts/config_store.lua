@@ -14,6 +14,10 @@ local HARD_DEFAULTS = {
     pinScale = 0.4,
     -- End-user / omitted-key default. Dev repo config.lua sets debugLogs = true.
     debugLogs = false,
+    filterLabel = {
+        x = -39, -- paper-local; +X up, +Y right — above coord row, bottom-right
+        y = 35,
+    },
     types = {
         chests = { enabled = true, color = { R = 255, G = 114, B = 33 } },
         guns = { enabled = true, color = { R = 5, G = 33, B = 248 } },
@@ -83,12 +87,16 @@ end
 
 --- Load and merge config from disk; always returns a complete config table.
 --- Does not enable logging itself — call Log.setEnabled(cfg.debugLogs) from main after load.
---- @return table config with pinsDefaultShown, pinScale, debugLogs, types, typeOrder, configPath, configLoaded
+--- @return table config with pinsDefaultShown, pinScale, debugLogs, filterLabel, types, typeOrder, configPath, configLoaded
 function ConfigStore.load()
     local cfg = {
         pinsDefaultShown = HARD_DEFAULTS.pinsDefaultShown,
         pinScale = HARD_DEFAULTS.pinScale,
         debugLogs = HARD_DEFAULTS.debugLogs,
+        filterLabel = {
+            x = HARD_DEFAULTS.filterLabel.x,
+            y = HARD_DEFAULTS.filterLabel.y,
+        },
         types = {},
         configPath = nil,
         configLoaded = false,
@@ -119,6 +127,15 @@ function ConfigStore.load()
         end
         if fileCfg.debugLogs ~= nil then
             cfg.debugLogs = fileCfg.debugLogs and true or false
+        end
+        if type(fileCfg.filterLabel) == "table" then
+            local fl = fileCfg.filterLabel
+            if fl.x ~= nil then
+                cfg.filterLabel.x = tonumber(fl.x) or cfg.filterLabel.x
+            end
+            if fl.y ~= nil then
+                cfg.filterLabel.y = tonumber(fl.y) or cfg.filterLabel.y
+            end
         end
         if type(fileCfg.types) == "table" then
             for _, key in ipairs(TYPE_ORDER) do

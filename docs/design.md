@@ -12,6 +12,7 @@ While the player has the **local** level map open **in a Radius zone** (not the 
 
 - Opening a chest or picking up a loot item **clears** that item’s pin.
 - Face-button thumb inputs (up / down / left / right) control **which pin types are visible**.
+- A paper-map filter label shows `LootMap: <Category>`.
 - A **config file** exposes defaults and per-type enablement/colors for player adjustment.
 - **Runtime visibility** (shown/hidden, current category) persists across sessions in a **separate** save from config.
 
@@ -76,7 +77,7 @@ Visibility changes persist in the **runtime settings** file (§4), not in config
 
 ### Visibility model
 
-- **Hidden** — no loot pins drawn; remembered category preserved for the next non-hidden step.
+- **Hidden** — no loot pins drawn; remembered category preserved for the next non-hidden step, and the label shows `LootMap: Hidden`.
 - **Shown + all** — every config-enabled type.
 - **Shown + single** — exactly one type in the cycle order.
 
@@ -102,6 +103,7 @@ Static preferences. Edited by the player (or shipped defaults). Not overwritten 
 | Pins default shown | Initial shown/hidden when **no** runtime settings exist yet | **Shown** |
 | Pin scale | `UpdateMarker` ScaleMultiplier for loot pins | **0.4** |
 | Debug logs | Verbose UE4SS console logging via central `Log` module | **false** (end user); **true** in repo/dev `config.lua` |
+| Filter label `x` / `y` | Paper-local position (+X up, +Y right) | `-39` / `35` |
 | Per type: enabled | Include type in population and cycle | **All enabled** |
 | Per type: color | RGB override | Colors in §2 |
 

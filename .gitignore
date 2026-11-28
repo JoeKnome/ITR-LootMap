@@ -7,6 +7,9 @@
 # Machine-local game paths for deploy
 /local.paths.psd1
 
+# Git worktrees (isolated feature checkouts)
+.worktrees/
+
 # Editor / OS noise
 .DS_Store
 Thumbs.db

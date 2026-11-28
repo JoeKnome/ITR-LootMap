@@ -8,6 +8,7 @@ local Log = require("log")
 local Pins = require("pins")
 local Loot = require("loot")
 local Visibility = require("visibility")
+local FilterLabel = require("filter_label")
 
 local MapService = {}
 
@@ -94,25 +95,30 @@ function MapService.resync(config, state, source)
         local ok, err = pcall(function()
             Pins.clear()
 
+            -- Pins first. UE4SS hard Errors inside FilterLabel (even in pcall) can
+            -- abort the rest of this game-thread callback — never run the label before pins.
             if MapService.isHubWorld() then
                 Log.debug("skip pins (hub) [%s]", tostring(source))
-                return
+            else
+                local active = Visibility.activeTypes(config, state)
+                if #active == 0 then
+                    Log.debug("pins hidden [%s]", tostring(source))
+                else
+                    local pinList = Loot.collect(active)
+                    local placed = Pins.apply(config, pinList)
+                    Log.debug(
+                        "placed %d pins (%s) [%s]",
+                        placed,
+                        table.concat(active, ","),
+                        tostring(source)
+                    )
+                end
             end
 
-            local active = Visibility.activeTypes(config, state)
-            if #active == 0 then
-                Log.debug("pins hidden [%s]", tostring(source))
-                return
+            local labelOk, labelErr = pcall(FilterLabel.sync, config, state)
+            if not labelOk then
+                Log.debug("filter label sync error: %s", tostring(labelErr))
             end
-
-            local pinList = Loot.collect(active)
-            local placed = Pins.apply(config, pinList)
-            Log.debug(
-                "placed %d pins (%s) [%s]",
-                placed,
-                table.concat(active, ","),
-                tostring(source)
-            )
         end)
         if not ok then
             Log.debug("resync error: %s", tostring(err))
@@ -176,6 +182,7 @@ end
 --- @return nil
 function MapService.clearPins()
     Pins.clear()
+    FilterLabel.hide()
 end
 
 return MapService
