@@ -1,8 +1,8 @@
 # Loot Map — Design
 
-Status: **approved — implementing**  
+Status: **shipped**  
 Scope: Into the Radius 1 (2.7), UE4SS Lua mod, **handheld local map only** (`BP_Map_CurrentLevel_C`).  
-Exploration: concluded in test mod; findings live under `docs/exploration/`. Implementation plan: `docs/superpowers/plans/2026-11-27-lootmap-implementation.md`.
+Exploration notes (historical): `docs/exploration/`.
 
 ---
 
@@ -10,9 +10,9 @@ Exploration: concluded in test mod; findings live under `docs/exploration/`. Imp
 
 While the player has the **local** level map open **in a Radius zone** (not the hub), the mod shows map pins for nearby loot of four kinds: **chests**, **guns**, **valuables**, and **artifacts**. Pins update from the currently loaded world only (no off-level / wall-map scanning).
 
-- Opening a chest or picking up a loot item **clears** that item’s pin.
-- Face-button thumb inputs (up / down / left / right) control **which pin types are visible**.
-- A paper-map filter label shows `LootMap: <Category>`.
+- Opening a chest or picking up a loot item **clears** that item’s pin on the next refresh.
+- **ThumbUp** on the handheld map cycles which pin types are visible (one forward cycle).
+- A paper-map filter label shows `LootMap: <Category>` (or `LootMap: Hidden`).
 - A **config file** exposes defaults and per-type enablement/colors for player adjustment.
 - **Runtime visibility** (shown/hidden, current category) persists across sessions in a **separate** save from config.
 
@@ -46,7 +46,7 @@ Authoring values are 8-bit RGB. Unreal tints use normalized `0–1` channels (`R
 | Valuables | Emerald green | `3, 144, 48` | `(0.012, 0.565, 0.188, 1)` |
 | Artifacts | Grape purple | `146, 22, 223` | `(0.573, 0.086, 0.875, 1)` |
 
-Colors are applied per pin via the marker widget image tint. Config may override each type’s color.
+Colors are applied per pin via the marker widget image tint. Config may override each type’s color. Tint is a direct RGB→linear multiply (no baked-tint compensation).
 
 ### Lifecycle of a pin
 
@@ -57,27 +57,44 @@ Colors are applied per pin via the marker widget image tint. Config may override
 | Chest opened | Remove that chest’s pin |
 | Loot picked up / no longer world-active | Remove that item’s pin |
 | Map closed | Clear applied loot pins (stock map markers untouched aside from normal game behavior) |
-| Toggle / cycle visibility | Rebuild or show/hide according to current filter (see Controls) |
+| ThumbUp cycle | Rebuild pins for the next filter step (see Controls) |
 
 Identification of chests, guns, valuables, and artifacts follows the recipes validated in exploration (`docs/exploration/loot-identification.md`): stashes/chests, world firearms (excluding stash-contained / bot-owned), valuables tags, pre-reveal artifact actors as applicable.
 
 ---
 
-## 3. Controls
+## 3. Filter label
 
-Visibility changes persist in the **runtime settings** file (§4), not in config.
+A short category label sits on the paper map surface (same space as pins):
 
-**Steam Frame / ITR input reality:** Lua only sees `ThumbUp` / `ThumbLeft` / `ThumbRight` (no `ThumbDown`). On Steam Frame, every D-pad press invokes the same `ThumbLeft`+`ThumbUp` pair — directions are **not** distinguishable. Controls are therefore:
+| Property | Value |
+| --- | --- |
+| Marker | `EMapMarker.GatePosition` via `CreateMarker` (`Setup` for text; MissionHint `SetText` only as CreateMarker fallback) |
+| Text | `LootMap: All` / `Chests` / `Guns` / `Valuables` / `Artifacts` / `Hidden` |
+| Color | Stock black (Gate/Hint text color APIs are visual no-ops) |
+| Alignment | Stock center justification |
+| Scale | `0.04` (fixed in code) |
+| Position | `config.filterLabel.x` / `y` (paper-local; +X up, +Y right) |
+
+The label syncs after pins on every resync and hides when the map closes. Soft-fail: label errors must never block pin placement.
+
+---
+
+## 4. Controls
+
+Visibility changes persist in the **runtime settings** file (§5), not in config.
+
+**Input:** a single `ThumbUp` hook on the handheld map (and BaseItem with map context). Other thumb directions are not registered. A short debounce collapses duplicate `ThumbUp` fires from one press.
 
 | Input | Behavior |
 | --- | --- |
-| **Any map D-pad / thumb gesture** | Cycle **forward**: `all` → each **non-empty** loot kind → **hidden** → (wrap). |
+| **ThumbUp** (map) | Cycle **forward**: `all` → each **non-empty** loot kind → **hidden** → (wrap). |
 
-`ThumbDown` / `Use` do not fire useful distinct events on Steam Frame. Hide is therefore a step in the same cycle (category remembered while hidden).
+Hide is a step in that cycle (category remembered while hidden).
 
 ### Visibility model
 
-- **Hidden** — no loot pins drawn; remembered category preserved for the next non-hidden step, and the label shows `LootMap: Hidden`.
+- **Hidden** — no loot pins drawn; remembered category preserved; label shows `LootMap: Hidden`.
 - **Shown + all** — every config-enabled type.
 - **Shown + single** — exactly one type in the cycle order.
 
@@ -86,11 +103,11 @@ Disabled types in config are skipped. Kinds with **zero** instances on the curre
 
 ### Map open / tab
 
-Opening the local map, or switching a tab so the local level map is active, **automatically populates** pins using the current runtime visibility mode and config (enablement, colors, scale)—**except on the hub**, where population is skipped. Population must respect “pins hidden” (draw nothing until up/left/right reveals them).
+Opening the local map, or switching a tab so the local level map is active, **automatically populates** pins using the current runtime visibility mode and config (enablement, colors, scale)—**except on the hub**, where population is skipped. Population must respect “pins hidden” (draw nothing until ThumbUp reveals them).
 
 ---
 
-## 4. Config and runtime settings
+## 5. Config and runtime settings
 
 Two separate files:
 
@@ -111,7 +128,7 @@ Only the load line (`[LootMap] vX.Y.Z loaded successfully`) prints when debug lo
 
 ### Runtime settings (mod-owned)
 
-Persisted visibility state written by the mod when the player uses thumb controls. Kept **separate** from config so hand-edited defaults are not clobbered.
+Persisted visibility state written by the mod when the player uses ThumbUp. Kept **separate** from config so hand-edited defaults are not clobbered.
 
 | Key | Meaning |
 | --- | --- |
@@ -120,11 +137,14 @@ Persisted visibility state written by the mod when the player uses thumb control
 
 On first run (no runtime file), seed shown/hidden from config’s “pins default shown” and category `all`. Later sessions load runtime settings and ignore that config default for visibility.
 
-Exact filenames/paths are chosen at implementation.
+| File | Path |
+| --- | --- |
+| Config | `<LuaMods>/LootMap/config.lua` (shipped from `src/config.lua`) |
+| Runtime | `<LuaMods>/LootMap/runtime.lua` (mod-written; not in git) |
 
 ---
 
-## 5. Functional requirements
+## 6. Functional requirements
 
 ### Session and load resilience
 
@@ -145,48 +165,34 @@ Pin population and refresh must be as **snappy and light** as possible:
 - Prefer short deferred work over long synchronous scans on the game thread when needed  
 - Do not irritate or nauseate the player with frame hitches during VR motion  
 
-Exploration established a short delayed resync after map open / map events as the baseline pattern; the real mod should keep or improve that latency without sacrificing correctness.
+A short delayed resync after map open / map events / ThumbUp is the baseline pattern.
 
-### Platform constraints (from exploration)
+### Platform constraints
 
 - Target **UE4SS 3.0.1** (Into the Radius 1 shipping stack). APIs unavailable or unsafe on that build (e.g. certain TArray walks, TMap:ForEach) must not be used.  
 - **Local map only** — wall / global tiles do not get off-level loot pins.  
 - **No hub loot pins** — skip population on the hub local map.  
-- Marker create/update path: `CreateMarker` + `UpdateMarker` + compensated image tint for appearance.
+- Marker create/update path: `CreateMarker` + `UpdateMarker` + direct image tint for appearance.  
+- Hub detect: not hub if `MapLevelTag` is `Level.Zone.*`; else Hub in map/world name.
 
 ---
 
-## 6. Non-goals
+## 7. Non-goals
 
 - Drawing loot on wall or global maps for unloaded regions  
 - Marking loot on the hub / base map  
-- Custom marker meshes / textures beyond MissionStart + compensated tint + scale  
+- Custom marker meshes / textures beyond MissionStart + tint + scale  
 - Replacing the stock mission marker UX for actual missions  
+- Distinct per-direction D-pad filters (not available reliably to Lua)  
 - Gallery / debug keybinds from the test mod in the shipping mod  
 
 ---
 
-## 7. Acceptance sketch
+## 8. Acceptance sketch
 
-1. Open local map in a zone → pins appear for enabled types per current visibility mode, at MissionStart / scale / **visually matched** colors (or config overrides).  
-2. Open local map at hub → **no** loot pins.  
-3. Thumb left/right cycles a single type; up shows all; down hides/shows without losing category; state survives restart via runtime settings (config untouched).  
+1. Open local map in a zone → pins appear for enabled types per current visibility mode, at MissionStart / scale / colors (or config overrides); filter label visible.  
+2. Open local map at hub → **no** loot pins (label may still show).  
+3. ThumbUp cycles All → each non-empty kind → Hidden → wrap; state survives restart via runtime settings (config untouched).  
 4. Open chest / pick up loot → that pin disappears on the next refresh.  
 5. Reload save or restart mod mid-session → hooks reattach; zone map open still works.  
 6. No sustained VR hitch on open or routine resync under normal loot density.
-
----
-
-## 8. Implementation notes (resolved)
-
-| Topic | Choice |
-| --- | --- |
-| Config path | `<LuaMods>/LootMap/config.lua` (shipped from `src/config.lua`) |
-| Runtime path | `<LuaMods>/LootMap/runtime.lua` (mod-written; not in git) |
-| Hub detect | Not hub if `MapLevelTag` is `Level.Zone.*`; else Hub in map/world name |
-| Tint | Direct RGB→linear; no intrinsic color compensation |
-| MissionStart clash | Monitor in play; fallback to `Custom_1` only if needed |
-
----
-
-*Exploration complete. Approve or amend this design before implementation planning.*

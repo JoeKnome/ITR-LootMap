@@ -4,8 +4,9 @@ ITR + UE4SS Lua workspace for **LootMap**. Game dumps and UE4SS binaries stay **
 
 ## Coding standards (AI + human)
 
-- **Doc every function** — including `local` helpers: purpose, every `---@param`, every `---@return` (see `.cursor/rules/lua-doc-comments.mdc`).
+- **Doc every function** — including `local` helpers: purpose, every `---@param`, every `---@return` (project Cursor rule: lua-doc-comments).
 - **Semver** — bump `src/scripts/version.lua` on every shippable edit; load log must print `vX.Y.Z`.
+- **Git** — feature branches (not worktrees); squash to one commit before merging to `main`.
 
 ## Layout
 

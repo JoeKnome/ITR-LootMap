@@ -10,6 +10,7 @@
 
 local Util = require("util")
 local Log = require("log")
+local Pins = require("pins")
 
 local FilterLabel = {}
 
@@ -85,18 +86,6 @@ local function makeName(value)
         return name
     end
     return 0
-end
-
---- Find the first BP_Map_CurrentLevel_C instance (handheld local map).
---- @return any|nil map actor
-local function getCurrentMap()
-    local best = nil
-    Util.foreachFound("BP_Map_CurrentLevel_C", function(map)
-        if not best then
-            best = map
-        end
-    end)
-    return best
 end
 
 --- Stable identity string for a map actor (userdata wrappers are not reliably ==).
@@ -353,14 +342,6 @@ local function applyAppearance(_config, state)
         local okSetup = pcall(function()
             labelWidget:Setup(FText(text), 0, SETUP_ICON_COLOR)
         end)
-        if not okSetup then
-            okSetup = pcall(function()
-                labelWidget:Setup(FText(text), 0, {
-                    SpecifiedColor = SETUP_ICON_COLOR,
-                    ColorUseRule = 0,
-                })
-            end)
-        end
         Log.debug("filter label: Gate Setup(%q) %s", text, okSetup and "succeeded" or "failed")
     else
         local textSet = pcall(function()
@@ -378,7 +359,7 @@ end
 --- @param state { shown: boolean, category: string|nil }|nil runtime visibility
 --- @return nil
 function FilterLabel.sync(config, state)
-    local map = getCurrentMap()
+    local map = Pins.getCurrentMap()
     if not Util.isValidUObject(map) then
         FilterLabel.hide()
         return

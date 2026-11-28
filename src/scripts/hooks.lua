@@ -1,12 +1,12 @@
 --[[
-  Attach map lifecycle + thumb visibility hooks.
+  Attach map lifecycle + thumb filter hooks.
 
   UE4SS 3.0.1: do not RegisterHook UFunctions that are not yet in memory
   (early BPA_BaseItem hooks hard-fail). Attach after LoadMap / when the
   handheld map class is available.
 
-  Steam Frame: every D-pad press fires ThumbLeft+ThumbUp together — coalesce
-  into one cycle gesture. Hide is a step in that cycle (no ThumbDown).
+  Filter input: a single ThumbUp hook (fires on Steam Frame and other devices).
+  Hide is a step in the forward cycle — not a separate button.
 ]]
 
 local Util = require("util")
@@ -24,7 +24,7 @@ local CANDIDATE_MAP_OWNERS = {
     "/Game/ITR/BPs/Items/Equipment/BP_HandheldMap.BP_HandheldMap_C",
 }
 
---- Parent item class paths for Thumb* (filter Context to handheld map).
+--- Parent item class paths for ThumbUp (filter Context to handheld map).
 local CANDIDATE_BASE_ITEM_OWNERS = {
     "/Game/ITR/BPs/Items/BPA_BaseItem.BPA_BaseItem_C",
     "/Game/ITR/BPs/Items/Base/BPA_BaseItem.BPA_BaseItem_C",
@@ -50,14 +50,14 @@ local configRef = nil
 --- @type table|nil
 local stateRef = nil
 
---- True if a thumb UFunction fired in the current coalesce window.
-local thumbGesturePending = false
+--- True if ThumbUp fired in the current debounce window.
+local thumbPending = false
 
---- True if a coalesce flush is already scheduled.
+--- True if a ThumbUp debounce flush is already scheduled.
 local thumbFlushScheduled = false
 
---- Coalesce window for multi-Thumb* spam from one D-pad press (ms).
-local THUMB_COALESCE_MS = 50
+--- Debounce window so a duplicated ThumbUp in one press counts once (ms).
+local THUMB_DEBOUNCE_MS = 50
 
 --- Persist visibility state to runtime.lua.
 --- @return nil
@@ -68,39 +68,36 @@ local function persistState()
     RuntimeStore.save(stateRef)
 end
 
---- Advance the filter cycle by delta and schedule a pin redraw.
+--- Advance the filter cycle forward and schedule a pin redraw.
 --- Skips loot kinds that currently have zero world instances.
---- @param delta number +1 or -1
 --- @return nil
-local function applyCycle(delta)
+local function applyCycleForward()
     if not configRef or not stateRef then
         return
     end
     local present = Loot.presentKinds(configRef)
-    Visibility.cycleFilter(configRef, stateRef, delta, present)
+    Visibility.cycleForward(configRef, stateRef, present)
     local label = stateRef.shown and tostring(stateRef.category) or "hidden"
     Log.debug("cycle → shown=%s filter=%s", tostring(stateRef.shown), label)
     persistState()
     MapService.scheduleThumbResync(configRef, stateRef, "cycle")
 end
 
---- Record a Thumb* fire and schedule a coalesced forward cycle.
---- @param dir string logical direction label ("up"|"left"|"right") for diagnostics
---- @param via string owner path that received the hook
+--- Record a ThumbUp fire and schedule a debounced forward cycle.
 --- @return nil
-local function noteThumb(dir, via)
-    thumbGesturePending = true
+local function noteThumbUp()
+    thumbPending = true
     if thumbFlushScheduled then
         return
     end
     thumbFlushScheduled = true
-    ExecuteWithDelay(THUMB_COALESCE_MS, function()
+    ExecuteWithDelay(THUMB_DEBOUNCE_MS, function()
         thumbFlushScheduled = false
-        if not thumbGesturePending then
+        if not thumbPending then
             return
         end
-        thumbGesturePending = false
-        applyCycle(1)
+        thumbPending = false
+        applyCycleForward()
     end)
 end
 
@@ -185,39 +182,30 @@ local function findFirstHandheldMap()
     return nil
 end
 
---- Hook ThumbUp/Left/Right on one owner class.
+--- Hook ThumbUp on one owner class.
 --- @param owner string class asset path
 --- @param requireMapContext boolean if true, ignore non-handheld Context (BaseItem)
 --- @return nil
-local function registerThumbOnOwner(owner, requireMapContext)
-    --- Build a RegisterHook callback for one thumb direction.
-    --- @param dir string "up"|"left"|"right"
-    --- @return function
-    local function wrap(dir)
-        return function(Context)
-            if requireMapContext and not isHandheldMapContext(Context) then
-                return
-            end
-            noteThumb(dir, owner)
+local function registerThumbUpOnOwner(owner, requireMapContext)
+    tryRegisterHook(owner .. ":ThumbUp", function(Context)
+        if requireMapContext and not isHandheldMapContext(Context) then
+            return
         end
-    end
-
-    tryRegisterHook(owner .. ":ThumbUp", wrap("up"))
-    tryRegisterHook(owner .. ":ThumbRight", wrap("right"))
-    tryRegisterHook(owner .. ":ThumbLeft", wrap("left"))
+        noteThumbUp()
+    end)
 end
 
---- Hook thumb gestures on the map class and candidate BaseItem parents.
+--- Hook ThumbUp on the map class and candidate BaseItem parents.
 --- @param mapOwner string handheld map class path that accepted lifecycle hooks
 --- @return nil
 local function registerThumbHooks(mapOwner)
-    registerThumbOnOwner(mapOwner, false)
+    registerThumbUpOnOwner(mapOwner, false)
     for _, base in ipairs(CANDIDATE_BASE_ITEM_OWNERS) do
-        registerThumbOnOwner(base, true)
+        registerThumbUpOnOwner(base, true)
     end
 end
 
---- Discover handheld map class and attach Inspect / OnMapEvent / SelectTab / Thumb*.
+--- Discover handheld map class and attach Inspect / OnMapEvent / SelectTab / ThumbUp.
 --- Safe to call repeatedly; no-ops once lifecycleReady.
 --- @return boolean true if lifecycle hooks are attached
 function Hooks.registerLifecycle()

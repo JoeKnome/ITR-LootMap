@@ -213,18 +213,13 @@ local function valuableTagOk(tag)
 end
 
 --- Collect pin descriptors for the requested loot kinds in the loaded world.
---- @param activeKinds string[]|table array of kind keys, and/or set-style { chests = true, ... }
+--- @param activeKinds string[] kind keys to include (e.g. from Visibility.activeTypes)
 --- @return table[] pins as { kind: string, world: {X,Y,Z}, tag: string }
 function Loot.collect(activeKinds)
     local want = {}
     if type(activeKinds) == "table" then
         for _, k in ipairs(activeKinds) do
             want[k] = true
-        end
-        for k, v in pairs(activeKinds) do
-            if type(k) == "string" and v == true then
-                want[k] = true
-            end
         end
     end
 

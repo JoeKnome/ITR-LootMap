@@ -1,8 +1,7 @@
 --[[
   Visibility state machine.
 
-  Steam Frame / ITR: every D-pad press fires the same ThumbLeft+ThumbUp pair.
-  One thumb gesture cycles: all → each type → hidden → wrap.
+  ThumbUp advances a single forward cycle: all → each present kind → hidden → wrap.
 ]]
 
 local Visibility = {}
@@ -83,13 +82,12 @@ function Visibility.activeTypes(config, state)
     return enabled
 end
 
---- Advance or rewind through all → non-empty types → hidden → wrap. Mutates state.
+--- Advance one step through all → non-empty types → hidden → wrap. Mutates state.
 --- @param config table merged config
 --- @param state { shown: boolean, category: string } mutated in place
---- @param delta number +1 forward, -1 backward
 --- @param presentKinds table<string, boolean>|nil kinds with ≥1 instance; nil keeps all enabled kinds
 --- @return { shown: boolean, category: string } same state table
-function Visibility.cycleFilter(config, state, delta, presentKinds)
+function Visibility.cycleForward(config, state, presentKinds)
     local seq = filterSequence(config, presentKinds)
     local key = currentSeqKey(state)
     local idx = indexOf(seq, key)
@@ -97,10 +95,8 @@ function Visibility.cycleFilter(config, state, delta, presentKinds)
         -- Current single-type filter is empty (or unknown): step from "all".
         idx = 1
     end
-    idx = idx + delta
-    if idx < 1 then
-        idx = #seq
-    elseif idx > #seq then
+    idx = idx + 1
+    if idx > #seq then
         idx = 1
     end
 
@@ -112,33 +108,6 @@ function Visibility.cycleFilter(config, state, delta, presentKinds)
         state.shown = true
         state.category = nextKey
     end
-    return state
-end
-
---- Alias for cycleFilter (historical name).
---- @param config table
---- @param state { shown: boolean, category: string }
---- @param delta number
---- @param presentKinds table<string, boolean>|nil
---- @return { shown: boolean, category: string }
-function Visibility.cycle(config, state, delta, presentKinds)
-    return Visibility.cycleFilter(config, state, delta, presentKinds)
-end
-
---- Force shown + category "all".
---- @param state { shown: boolean, category: string } mutated
---- @return { shown: boolean, category: string }
-function Visibility.showAll(state)
-    state.shown = true
-    state.category = "all"
-    return state
-end
-
---- Toggle shown flag; category unchanged.
---- @param state { shown: boolean, category: string } mutated
---- @return { shown: boolean, category: string }
-function Visibility.toggleHidden(state)
-    state.shown = not state.shown
     return state
 end
 

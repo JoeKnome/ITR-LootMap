@@ -12,11 +12,8 @@ local FilterLabel = require("filter_label")
 
 local MapService = {}
 
---- Delay after map open / tab before placing pins (after game HideMarkers).
-local MAP_UI_RESYNC_DELAY_MS = 40
-
---- Delay after thumb filter change before redraw.
-local THUMB_RESYNC_DELAY_MS = 40
+--- Delay before placing pins after map UI or thumb filter change (ms).
+local RESYNC_DELAY_MS = 40
 
 --- True while a resync is running on the game thread.
 local busy = false
@@ -93,15 +90,15 @@ function MapService.resync(config, state, source)
     busy = true
     ExecuteInGameThread(function()
         local ok, err = pcall(function()
-            Pins.clear()
-
             -- Pins first. UE4SS hard Errors inside FilterLabel (even in pcall) can
             -- abort the rest of this game-thread callback — never run the label before pins.
             if MapService.isHubWorld() then
+                Pins.clear()
                 Log.debug("skip pins (hub) [%s]", tostring(source))
             else
                 local active = Visibility.activeTypes(config, state)
                 if #active == 0 then
+                    Pins.clear()
                     Log.debug("pins hidden [%s]", tostring(source))
                 else
                     local pinList = Loot.collect(active)
@@ -131,13 +128,12 @@ end
 --- @param config table
 --- @param state { shown: boolean, category: string }
 --- @param source string log label prefix already applied by callers
---- @param delayMs integer delay before resync
 --- @return nil
-local function schedule(config, state, source, delayMs)
+local function schedule(config, state, source)
     pendingToken = pendingToken + 1
     local token = pendingToken
     pcall(function()
-        ExecuteWithDelay(delayMs, function()
+        ExecuteWithDelay(RESYNC_DELAY_MS, function()
             if token ~= pendingToken then
                 return
             end
@@ -157,25 +153,16 @@ function MapService.scheduleUiResync(config, state, source)
         return
     end
     lastUiScheduleMs = t
-    schedule(config, state, "ui:" .. source, MAP_UI_RESYNC_DELAY_MS)
+    schedule(config, state, "ui:" .. source)
 end
 
---- Delayed resync after thumb filter change (snappy redraw).
+--- Delayed resync after thumb filter change (no UI debounce).
 --- @param config table
 --- @param state { shown: boolean, category: string }
 --- @param source string event name (e.g. "cycle")
 --- @return nil
 function MapService.scheduleThumbResync(config, state, source)
-    schedule(config, state, "thumb:" .. source, THUMB_RESYNC_DELAY_MS)
-end
-
---- Alias for scheduleUiResync (older call sites).
---- @param config table
---- @param state { shown: boolean, category: string }
---- @param source string
---- @return nil
-function MapService.scheduleResync(config, state, source)
-    MapService.scheduleUiResync(config, state, source)
+    schedule(config, state, "thumb:" .. source)
 end
 
 --- Hide all mod loot pins without a full loot scan.

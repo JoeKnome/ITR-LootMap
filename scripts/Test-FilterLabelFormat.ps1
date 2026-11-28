@@ -6,10 +6,10 @@ $mapService = Get-Content (Join-Path $scripts "map_service.lua") -Raw
 if ($mapService -notmatch 'local FilterLabel = require\("filter_label"\)') {
     throw "FAIL: MapService does not require filter_label"
 }
-if ($mapService -notmatch '(?s)Pins\.clear\(\).*?if MapService\.isHubWorld\(\).*?local labelOk, labelErr = pcall\(FilterLabel\.sync, config, state\)') {
+if ($mapService -notmatch '(?s)if MapService\.isHubWorld\(\).*?(Pins\.clear\(\)|Pins\.apply).*?local labelOk, labelErr = pcall\(FilterLabel\.sync, config, state\)') {
     throw "FAIL: FilterLabel.sync must run in its own pcall AFTER pin population (pins before label)"
 }
-if ($mapService -notmatch '(?s)local pinList = Loot\.collect\(active\).*?pcall\(FilterLabel\.sync') {
+if ($mapService -notmatch '(?s)local pinList = Loot\.collect\(active\).*?Pins\.apply.*?pcall\(FilterLabel\.sync') {
     throw "FAIL: FilterLabel.sync must come after Loot.collect / Pins.apply path"
 }
 $label = Get-Content (Join-Path $scripts "filter_label.lua") -Raw
