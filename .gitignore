@@ -10,6 +10,11 @@
 # Git worktrees (isolated feature checkouts)
 .worktrees/
 
+# Cursor / agent local state and Superpowers artifacts (not shipped)
+.cursor/
+.superpowers/
+superpowers/
+
 # Editor / OS noise
 .DS_Store
 Thumbs.db
