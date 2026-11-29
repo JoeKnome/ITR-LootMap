@@ -314,7 +314,7 @@ function Loot.collect(activeKinds)
     return pins
 end
 
---- Clear session opened-stash memory (call on level / save load).
+--- Clear session opened-stash memory (call on level / save load / tide finished).
 --- @return nil
 function Loot.resetSession()
     openedStashIds = {}

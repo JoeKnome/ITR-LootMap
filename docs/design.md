@@ -56,6 +56,7 @@ Colors are applied per pin via the marker widget image tint. Config may override
 | Local map open on hub | No loot pins; skip population |
 | Chest opened | Remove that chest’s pin |
 | Loot picked up / no longer world-active | Remove that item’s pin |
+| Tide finished (`OnTideFinished`) | Clear opened-stash session memory and rebuild pins |
 | Map closed | Clear applied loot pins (stock map markers untouched aside from normal game behavior) |
 | ThumbUp cycle | Rebuild pins for the next filter step (see Controls) |
 

@@ -7,6 +7,9 @@
 
   Filter input: a single ThumbUp hook (fires on Steam Frame and other devices).
   Hide is a step in the forward cycle — not a separate button.
+
+  Tide: BP_PRGameMode OnTideFinished clears opened-stash session memory so
+  post-tide chests are not stuck treated as opened (stable InstanceIds).
 ]]
 
 local Util = require("util")
@@ -31,8 +34,21 @@ local CANDIDATE_BASE_ITEM_OWNERS = {
     "/Game/ITR/BPs/Items/Equipment/BPA_BaseItem.BPA_BaseItem_C",
 }
 
+--- Candidate asset paths for BP_PRGameMode_C (OnTideFinished).
+local CANDIDATE_GAME_MODE_OWNERS = {
+    "/Game/ITR/BPs/Core/BP_PRGameMode.BP_PRGameMode_C",
+    "/Game/ITR/BPs/GameMode/BP_PRGameMode.BP_PRGameMode_C",
+    "/Game/ITR/BPs/BP_PRGameMode.BP_PRGameMode_C",
+    "/Game/ITR/Game/BP_PRGameMode.BP_PRGameMode_C",
+}
+
 local lifecycleReady = false
 local loadHooksInstalled = false
+local tideHookReady = false
+
+--- Live discovered game mode class path, when known.
+--- @type string|nil
+local discoveredGameModeClassPath = nil
 
 --- Paths already successfully RegisterHook'd this session.
 --- @type table<string, boolean>
@@ -182,6 +198,78 @@ local function findFirstHandheldMap()
     return nil
 end
 
+--- FindFirstOf BP_PRGameMode_C when present in the world.
+--- @return any|nil
+local function findFirstGameMode()
+    local found = nil
+    pcall(function()
+        found = FindFirstOf("BP_PRGameMode_C")
+    end)
+    if Util.isValidUObject(found) then
+        return found
+    end
+    return nil
+end
+
+--- Clear opened-stash session after tide and rebuild pins if bound.
+--- Avoids FireOnTideHappening (Fire* stash hooks have crashed on this UE4SS).
+--- @return nil
+local function afterTideFinished()
+    Loot.resetSession()
+    Log.debug("tide finished: opened-stash session cleared")
+    if configRef and stateRef then
+        MapService.scheduleUiResync(configRef, stateRef, "OnTideFinished")
+    end
+end
+
+--- Discover BP_PRGameMode and attach OnTideFinished (safe to call repeatedly).
+--- @return boolean true if the tide hook is attached
+function Hooks.registerTideHook()
+    if tideHookReady then
+        return true
+    end
+
+    local owners = {}
+    local seen = {}
+
+    --- Append a unique owner path to the try list.
+    --- @param path string|nil
+    --- @return nil
+    local function add(path)
+        if path and not seen[path] then
+            seen[path] = true
+            table.insert(owners, path)
+        end
+    end
+
+    if discoveredGameModeClassPath then
+        add(discoveredGameModeClassPath)
+    end
+    local gameMode = findFirstGameMode()
+    if gameMode then
+        local path = classAssetPathFromObject(gameMode)
+        if path then
+            discoveredGameModeClassPath = path
+            add(path)
+        end
+    end
+    for _, path in ipairs(CANDIDATE_GAME_MODE_OWNERS) do
+        add(path)
+    end
+
+    for _, owner in ipairs(owners) do
+        if tryRegisterHook(owner .. ":OnTideFinished", function()
+            afterTideFinished()
+        end) then
+            discoveredGameModeClassPath = owner
+            tideHookReady = true
+            Log.debug("tide hook on %s", owner)
+            return true
+        end
+    end
+    return false
+end
+
 --- Hook ThumbUp on one owner class.
 --- @param owner string class asset path
 --- @param requireMapContext boolean if true, ignore non-handheld Context (BaseItem)
@@ -285,12 +373,13 @@ function Hooks.installLoadHooks()
     end
     loadHooksInstalled = true
 
-    --- After a load transition: reset stash session and retry lifecycle attach.
+    --- After a load transition: reset stash session and retry lifecycle / tide attach.
     --- @return nil
     local function afterLoad()
         Loot.resetSession()
         ExecuteWithDelay(500, function()
             Hooks.registerLifecycle()
+            Hooks.registerTideHook()
         end)
     end
 
@@ -311,15 +400,16 @@ function Hooks.installLoadHooks()
     if type(RegisterBeginPlayPostHook) == "function" then
         pcall(function()
             RegisterBeginPlayPostHook(function(Context)
-                if lifecycleReady then
-                    return
-                end
                 local actor = Util.unwrapParam(Context)
                 if not Util.isValidUObject(actor) then
                     return
                 end
-                if string.find(Util.shortClassName(actor), "BP_HandheldMap", 1, true) then
+                local name = Util.shortClassName(actor)
+                if not lifecycleReady and string.find(name, "BP_HandheldMap", 1, true) then
                     Hooks.registerLifecycle()
+                end
+                if not tideHookReady and string.find(name, "BP_PRGameMode", 1, true) then
+                    Hooks.registerTideHook()
                 end
             end)
         end)
@@ -335,6 +425,7 @@ function Hooks.bind(config, state)
     stateRef = state
     Hooks.installLoadHooks()
     Hooks.registerLifecycle()
+    Hooks.registerTideHook()
 end
 
 return Hooks

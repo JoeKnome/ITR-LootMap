@@ -97,7 +97,7 @@ Map pin colors used in probe: Starter red, Small orange, Large silver, Hidden pu
 
 - Include `Item.Stash.Hidden`?
 - Clear chest pin when `IsStashOpened`
-- Tide / reset clears `OpenedStashes`?
+- Tide / reset clears `OpenedStashes`? → mod clears `openedStashIds` on `BP_PRGameMode:OnTideFinished` (v1.7.1)
 
 ---
 
