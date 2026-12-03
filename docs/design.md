@@ -8,10 +8,10 @@ Exploration notes (historical): `docs/exploration/`.
 
 ## 1. Overview
 
-While the player has the **local** level map open **in a Radius zone** (not the hub), the mod shows map pins for nearby loot of four kinds: **chests**, **guns**, **valuables**, and **artifacts**. Pins update from the currently loaded world only (no off-level / wall-map scanning).
+While the player has the **local** level map open **in a Radius zone** (not the hub), the mod shows map pins for nearby loot of four kinds: **chests**, **guns**, **valuables**, and **artifacts**—with **large ammo crates** included as a **guns** subtype (turquoise ring, not a fifth ThumbUp cycle kind). Pins update from the currently loaded world only (no off-level / wall-map scanning).
 
 - Opening a chest or picking up a loot item **clears** that item’s pin on the next refresh.
-- **ThumbUp** on the handheld map cycles which pin types are visible (one forward cycle).
+- **ThumbUp** on the handheld map cycles which pin types are visible (one forward cycle across the four kinds + Hidden).
 - A paper-map filter label shows `LootMap: <Category>` (or `LootMap: Hidden`).
 - A **config file** exposes defaults and per-type enablement/colors for player adjustment.
 - **Runtime visibility** (shown/hidden, current category) persists across sessions in a **separate** save from config.
@@ -43,6 +43,7 @@ Authoring values are 8-bit RGB. Unreal tints use normalized `0–1` channels (`R
 | --- | --- | --- | --- |
 | Chests | Traffic-cone orange | `255, 114, 33` | `(1.000, 0.447, 0.129, 1)` |
 | Guns | Royal blue | `5, 33, 248` | `(0.020, 0.129, 0.973, 1)` |
+| Ammo crates (guns subtype) | Turquoise | `64, 224, 208` | `(0.251, 0.878, 0.816, 1)` |
 | Valuables | Emerald green | `3, 144, 48` | `(0.012, 0.565, 0.188, 1)` |
 | Artifacts | Grape purple | `146, 22, 223` | `(0.573, 0.086, 0.875, 1)` |
 
@@ -60,7 +61,7 @@ Colors are applied per pin via the marker widget image tint. Config may override
 | Map closed | Clear applied loot pins (stock map markers untouched aside from normal game behavior) |
 | ThumbUp cycle | Rebuild pins for the next filter step (see Controls) |
 
-Identification of chests, guns, valuables, and artifacts follows the recipes validated in exploration (`docs/exploration/loot-identification.md`): stashes/chests, world firearms (excluding stash-contained / bot-owned), valuables tags, pre-reveal artifact actors as applicable.
+Identification of chests, guns, large ammo crates, valuables, and artifacts follows the recipes in `docs/exploration/loot-identification.md`: stashes/chests, world firearms (excluding stash-contained / bot-owned), large ammo crates via `BPA_AmmoBox_L_C` (same active-world, ownership, and unopened-stash exclusions as guns), valuables tags, and pre-reveal artifact actors as applicable.
 
 ---
 
@@ -100,7 +101,7 @@ Hide is a step in that cycle (category remembered while hidden).
 - **Shown + single** — exactly one type in the cycle order.
 
 **Cycle order** (forward): All → Chests → Guns → Valuables → Artifacts → Hidden → (wrap).  
-Disabled types in config are skipped. Kinds with **zero** instances on the current map are skipped for that gesture (re-scanned each cycle).
+Disabled types in config are skipped. Kinds with **zero** instances on the current map are skipped for that gesture (re-scanned each cycle; enabled large ammo crates count toward keeping the `Guns` step present).
 
 ### Map open / tab
 
@@ -124,6 +125,8 @@ Static preferences. Edited by the player (or shipped defaults). Not overwritten 
 | Filter label `x` / `y` | Paper-local position (+X up, +Y right) | `-39` / `35` |
 | Per type: enabled | Include type in population and cycle | **All enabled** |
 | Per type: color | RGB override | Colors in §2 |
+
+`types.ammoCrates` is configurable for `enabled` and `color` alongside the four main kinds, but is **not** a ThumbUp cycle step: crate pins are drawn with **Guns** and **All** (when `types.guns.enabled` and `types.ammoCrates.enabled` are both true), and the filter label remains `LootMap: Guns`.
 
 Only the load line (`[LootMap] vX.Y.Z loaded successfully`) prints when debug logs are off.
 

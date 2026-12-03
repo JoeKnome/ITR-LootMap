@@ -2,6 +2,8 @@
   World loot collection (current loaded level only).
 
   Recipes validated in docs/exploration/loot-identification.md.
+  Large ammo crates ("ammoCrates", a guns subtype) are scanned via BPA_AmmoBox_L_C;
+  empty crates still emit pins, without ammo-count or bot-owner checks.
   Returns pin descriptors: { kind, world, tag } — appearance applied later by pins.lua.
 ]]
 
@@ -213,8 +215,10 @@ local function valuableTagOk(tag)
 end
 
 --- Collect pin descriptors for the requested loot kinds in the loaded world.
+--- Supports cycle kinds (chests, guns, valuables, artifacts) and extra subtypes
+--- such as ammoCrates (scanned via BPA_AmmoBox_L_C regardless of ammo count).
 --- @param activeKinds string[] kind keys to include (e.g. from Visibility.activeTypes)
---- @return table[] pins as { kind: string, world: {X,Y,Z}, tag: string }
+--- @return table[] pins as { kind: string, world: { X: number, Y: number, Z: number }, tag: string }
 function Loot.collect(activeKinds)
     local want = {}
     if type(activeKinds) == "table" then
@@ -259,6 +263,29 @@ function Loot.collect(activeKinds)
                     kind = "guns",
                     world = loc,
                     tag = "gun",
+                })
+            end
+        end)
+    end
+
+    if want.ammoCrates then
+        Util.foreachFound("BPA_AmmoBox_L_C", function(crate)
+            if not itemIsActiveWorld(crate) or itemIsOwned(crate) then
+                return
+            end
+            if overlapsUnopenedStash(crate, stashes) then
+                return
+            end
+            local loc = Util.tryActorLocation(crate)
+            if loc then
+                local tag = Util.tagToString(crate.ItemTypeTag)
+                if tag == "" then
+                    tag = Util.shortClassName(crate)
+                end
+                table.insert(pins, {
+                    kind = "ammoCrates",
+                    world = loc,
+                    tag = tag,
                 })
             end
         end)
@@ -322,8 +349,11 @@ end
 
 --- Which config-enabled loot kinds currently have at least one world instance.
 --- Runs one collect over all enabled kinds (same cost as a full "all" resync scan).
+--- When both guns and ammoCrates are enabled, scans ammoCrates too and maps any
+--- ammoCrates pin onto present.guns so the ThumbUp Guns filter stays available
+--- even when a zone has crates but zero firearms.
 --- @param config table merged config with types + typeOrder
---- @return table<string, boolean> set of kind keys that are present
+--- @return table<string, boolean> set of cycle kind keys that are present
 function Loot.presentKinds(config)
     local kinds = {}
     if type(config) ~= "table" or type(config.typeOrder) ~= "table" then
@@ -335,12 +365,19 @@ function Loot.presentKinds(config)
             table.insert(kinds, key)
         end
     end
+    local gunsCfg = config.types and config.types.guns
+    local ammoCfg = config.types and config.types.ammoCrates
+    if gunsCfg and gunsCfg.enabled and ammoCfg and ammoCfg.enabled then
+        table.insert(kinds, "ammoCrates")
+    end
     local present = {}
     if #kinds == 0 then
         return present
     end
     for _, pin in ipairs(Loot.collect(kinds)) do
-        if pin.kind then
+        if pin.kind == "ammoCrates" then
+            present.guns = true
+        elseif pin.kind then
             present[pin.kind] = true
         end
     end

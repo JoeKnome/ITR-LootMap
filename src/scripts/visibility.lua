@@ -2,6 +2,8 @@
   Visibility state machine.
 
   ThumbUp advances a single forward cycle: all → each present kind → hidden → wrap.
+  Active pin kinds expand "guns" to include enabled guns subtypes (e.g. ammoCrates)
+  without adding extra ThumbUp cycle steps.
 ]]
 
 local Visibility = {}
@@ -62,7 +64,32 @@ local function currentSeqKey(state)
     return state.category or "all"
 end
 
+--- Append guns subtypes (ammoCrates) when guns is present and subtype enabled.
+--- Preserves order; does not duplicate keys.
+--- @param config table merged config
+--- @param keys string[] base active kinds
+--- @return string[] keys possibly including ammoCrates
+local function expandGunSubtypes(config, keys)
+    local out = {}
+    local seen = {}
+    for _, key in ipairs(keys) do
+        if not seen[key] then
+            table.insert(out, key)
+            seen[key] = true
+        end
+        if key == "guns" then
+            local t = config.types and config.types.ammoCrates
+            if t and t.enabled and not seen.ammoCrates then
+                table.insert(out, "ammoCrates")
+                seen.ammoCrates = true
+            end
+        end
+    end
+    return out
+end
+
 --- Kinds that should be drawn for the current visibility state.
+--- Expands "guns" to include enabled guns subtypes (e.g. "ammoCrates").
 --- @param config table merged config
 --- @param state { shown: boolean, category: string }
 --- @return string[] kind keys (empty when hidden)
@@ -72,14 +99,14 @@ function Visibility.activeTypes(config, state)
     end
     local enabled = enabledTypes(config)
     if state.category == "all" then
-        return enabled
+        return expandGunSubtypes(config, enabled)
     end
     for _, key in ipairs(enabled) do
         if key == state.category then
-            return { key }
+            return expandGunSubtypes(config, { key })
         end
     end
-    return enabled
+    return expandGunSubtypes(config, enabled)
 end
 
 --- Advance one step through all → non-empty types → hidden → wrap. Mutates state.

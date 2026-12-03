@@ -15,6 +15,7 @@ Game: **Into the Radius 1** version **2.7** (not ITR2). Types dump: `Loot Map/ty
 | --- | --- | --- | --- |
 | 1 | **Valuable chests** | Locked/valuable stashes with an **indicator lamp** — not drawers/cabinets | **Solved** (v4.3) |
 | 2 | **Loose guns** | Firearms in the world, not in chests, not on player body/inventory/hands | **Solved** (v6.9.3) |
+| 2b | **Large ammo crates** | Multi-hundred-round crates (guns subtype; excludes small boxes & mags) | **Dump-derived** (`BPA_AmmoBox_L_C`; runtime verify in Buffer/zone) |
 | 3 | **Valuables** | Sell-only junk (cameras, documents, etc.) | **Solved** (v7.1) — `Item.Special.Valuables.*` + HolderID |
 | 4 | **Artifacts** | Anomaly loot; often invisible until detector reveal | **Solved** (v8.0.2) — actors exist pre-reveal; `Item.Artifact.*` |
 
@@ -161,6 +162,41 @@ pin LOOSE as cyan Custom_1
 - Persist `openedStashIds` across sessions (OpenedIDs unreadable in this UE4SS)
 - Clear **chest** pin when `opened` (separate from gun filter)
 - Proxies / natural world spawns beyond Buffer sample
+
+---
+
+## 2b. Large ammo crates (dump-derived; runtime verify in Buffer/zone)
+
+Status: **dump-derived** (`types/BPA_AmmoBox.lua`, `types/BPA_AmmoBox_L.lua`, `types/BP_AmmoBox_L_*.lua`); runtime verify in Buffer/zone.
+Wired as `ammoCrates` (turquoise guns subtype — shown under `All` and `Guns`, not a separate ThumbUp step).
+
+### Types dump hierarchy
+
+```text
+BPA_BaseItem_C
+  └ BPA_AmmoContainer_C
+      └ BPA_AmmoBox_C            ← small ~20–30 round boxes (excluded)
+          └ BPA_AmmoBox_L_C     ← large multi-hundred-round crates (included)
+              └ BP_AmmoBox_L_*  (~36 caliber variants)
+```
+
+**Class exclusions:**
+- Small ammo boxes (`BPA_AmmoBox_C` / `BP_AmmoBox_*` non-`_L_`) sit above `BPA_AmmoBox_L_C`, so scanning `BPA_AmmoBox_L_C` excludes them automatically.
+- Magazines (`BP_MagItem_C`) also descend from `BPA_AmmoContainer_C` on a sibling branch (not under `BPA_AmmoBox_L_C`), so they are excluded by class as well.
+
+### Identification recipe (large ammo crates)
+
+```text
+FindAllOf("BPA_AmmoBox_L_C")
+EXCLUDE if:
+  not active world (bHidden | GetActorEnableCollision() == false)
+  | itemIsOwned (grip / attach-parent / HolderID)  — same helpers as guns
+  | overlaps UNOPENED stash (stash actor / StorageBody)
+PIN remaining as kind ammoCrates (turquoise; grouped with Guns / All)
+```
+
+- Empty crates **are** pinned (no `GetAmmoCount` / `IsFull` gate).
+- No separate `Bot Owner` check (guns keep their mimic check; crates reuse the shared active-world, ownership, and unopened-stash filters unless runtime reveals bot-carried crates).
 
 ---
 

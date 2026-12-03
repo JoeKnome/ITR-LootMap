@@ -31,6 +31,10 @@ return {
             enabled = true,
             color = { R = 5, G = 33, B = 248 }, -- royal blue
         },
+        ammoCrates = {
+            enabled = true,
+            color = { R = 64, G = 224, B = 208 }, -- turquoise (guns subtype)
+        },
         valuables = {
             enabled = true,
             color = { R = 3, G = 144, B = 48 }, -- emerald green

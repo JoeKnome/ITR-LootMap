@@ -21,6 +21,7 @@ local HARD_DEFAULTS = {
     types = {
         chests = { enabled = true, color = { R = 255, G = 114, B = 33 } },
         guns = { enabled = true, color = { R = 5, G = 33, B = 248 } },
+        ammoCrates = { enabled = true, color = { R = 64, G = 224, B = 208 } },
         valuables = { enabled = true, color = { R = 3, G = 144, B = 48 } },
         artifacts = { enabled = true, color = { R = 146, G = 22, B = 223 } },
     },
@@ -28,6 +29,10 @@ local HARD_DEFAULTS = {
 
 --- Canonical cycle / config key order for loot kinds.
 local TYPE_ORDER = { "chests", "guns", "valuables", "artifacts" }
+
+--- Pin kinds that have config enabled/color but are not ThumbUp cycle steps.
+--- @type string[]
+local EXTRA_TYPES = { "ammoCrates" }
 
 --- Copy an RGB table; invalid input becomes white.
 --- @param c any color table with R/G/B or nil
@@ -86,8 +91,9 @@ local function readLuaTable(path)
 end
 
 --- Load and merge config from disk; always returns a complete config table.
+--- Seeds and merges both TYPE_ORDER cycle categories and EXTRA_TYPES pin kinds.
 --- Does not enable logging itself — call Log.setEnabled(cfg.debugLogs) from main after load.
---- @return table config with pinsDefaultShown, pinScale, debugLogs, filterLabel, types, typeOrder, configPath, configLoaded
+--- @return table config with pinsDefaultShown, pinScale, debugLogs, filterLabel, types, typeOrder, configPath, configLoaded, configParseError
 function ConfigStore.load()
     local cfg = {
         pinsDefaultShown = HARD_DEFAULTS.pinsDefaultShown,
@@ -103,6 +109,13 @@ function ConfigStore.load()
         configParseError = false,
     }
     for _, key in ipairs(TYPE_ORDER) do
+        local t = HARD_DEFAULTS.types[key]
+        cfg.types[key] = {
+            enabled = t.enabled,
+            color = deepCopyColor(t.color),
+        }
+    end
+    for _, key in ipairs(EXTRA_TYPES) do
         local t = HARD_DEFAULTS.types[key]
         cfg.types[key] = {
             enabled = t.enabled,
@@ -139,6 +152,11 @@ function ConfigStore.load()
         end
         if type(fileCfg.types) == "table" then
             for _, key in ipairs(TYPE_ORDER) do
+                if fileCfg.types[key] then
+                    mergeType(cfg.types[key], fileCfg.types[key])
+                end
+            end
+            for _, key in ipairs(EXTRA_TYPES) do
                 if fileCfg.types[key] then
                     mergeType(cfg.types[key], fileCfg.types[key])
                 end
