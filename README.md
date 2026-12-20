@@ -17,6 +17,9 @@ Dev environment: [`docs/dev-setup.md`](docs/dev-setup.md).
 
 # Push package to the game
 .\scripts\Deploy-LootMap.ps1
+
+# Build a Vortex-ready Nexus zip in dist/
+.\scripts\Package-LootMap.ps1
 ```
 
 Install the **Lua** extension (sumneko). Keep `types/` (game dumps) and `ue4ss-shared/` local — they are not committed and are never part of the mod zip.

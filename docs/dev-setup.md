@@ -53,19 +53,25 @@ Then in-game: UE4SS **Restart All Mods**, or enable hot reload in `UE4SS-setting
 
 `-WhatIf` previews without writing. Override path with `-LuaMods` or env `ITR_LUAMODS`.
 
-## Packaging for Nexus / Vortex later
+## Packaging for Nexus / Vortex
 
-Zip shape (ITR convention):
+```powershell
+.\scripts\Package-LootMap.ps1
+```
+
+Writes `dist/LootMap-<version>.zip` (gitignored). Zip shape:
 
 ```text
+README.md
 LootMap/
   enabled.txt
+  config.lua
   Scripts/
     main.lua
     …
 ```
 
-Only contents of `src/` (with `scripts` renamed to `Scripts`). Never include `types/`, `ue4ss-shared/`, or this repo’s docs tooling unless you intentionally want them.
+Only contents of `src/` (with `scripts` renamed to `Scripts`), plus the player `packaging/README.md` at the zip root. Packaged `config.lua` sets `debugLogs = false`. Never include `types/`, `ue4ss-shared/`, or this repo’s docs tooling.
 
 ## References
 

@@ -1,0 +1,135 @@
+[heading]Overview[/heading]
+LootMap marks nearby loot on the handheld [b]local[/b] map. Open the local map in a Radius zone to see colored pins for chests, guns, large ammo crates, valuables, and artifacts in the currently loaded world.
+
+Pins update as you loot. Opening a chest or picking up an item removes that pin.
+
+While holding the map, press [b]Thumb Up[/b] (safety/fire select) to cycle which pin types are shown. A short label on the paper shows the current filter, such as [b]LootMap: All[/b] or [b]LootMap: Hidden[/b].
+
+[heading]Features[/heading]
+[list]
+[*][b]Local map loot pins[/b] — Color-coded rings for loot in the loaded zone, placed on the handheld local map.
+[*][b]Chests[/b] — Valuable stashes with an indicator lamp. Drawers and cabinets are not marked. A chest pin disappears after the chest is opened.
+[*][b]Guns[/b] — Firearms lying in the world. Guns you are holding, holstered, or carrying are ignored, as are guns still inside an unopened Chests.
+[*][b]Large ammo crates[/b] — Multi-hundred-round crates, shown in turquoise whenever Guns or All is selected. Small ammo boxes and magazines are not marked.
+[*][b]Valuables[/b] — Sell-only loot such as cameras, documents, and similar items. Valuables in your inventory or still inside an unopened chest are ignored.
+[*][b]Artifacts[/b] — Artifacts in anomaly fields, including those a detector has not revealed yet. Mission artifacts are skipped.
+[*][b]Filter cycle[/b] — Thumb Up steps through [b]All → Chests → Guns → Valuables → Artifacts → Hidden[/b], then wraps. Types you disable in config, and types with no instances on the current map, are skipped for that press.
+[*][b]Filter label[/b] — Paper-map text such as [b]LootMap: All[/b], [b]LootMap: Guns[/b], or [b]LootMap: Hidden[/b].
+[*][b]Live refresh[/b] — Opening a chest, picking up loot, opening the map, or finishing a tide refreshes the pins from the current world.
+[*][b]Local world only[/b] — Pins come from the currently loaded level. Unloaded regions are not scanned.
+[*][b]Stock markers preserved[/b] — Mission, gate, and other stock map markers are left as the game draws them.
+[/list]
+
+[b]Default pin colors[/b]
+[list]
+[*][color=#ff7221][b]Chests[/b][/color] — orange (255, 114, 33)
+[*][color=#0521f8][b]Guns[/b][/color] — blue (5, 33, 248)
+[*][color=#40e0d0][b]Large ammo crates[/b][/color] — turquoise (64, 224, 208)
+[*][color=#039030][b]Valuables[/b][/color] — green (3, 144, 48)
+[*][color=#9216df][b]Artifacts[/b][/color] — purple (146, 22, 223)
+[/list]
+
+[heading]Configuration[/heading]
+Edit [b]config.lua[/b] in the LootMap folder:
+
+[code]IntoTheRadius\IntoTheRadius\Content\Paks\LuaMods\LootMap\config.lua[/code]
+
+This file is a Lua table of player defaults. Restart the game (or reload UE4SS mods) after saving changes.
+
+[list]
+[*][b]pinsDefaultShown[/b] — [i]true[/i] or [i]false[/i]. Used only on first run, before a runtime file exists. Default: [b]true[/b] (pins start shown). Later sessions remember the last state instead.
+[*][b]pinScale[/b] — Size multiplier for loot pins. Default: [b]0.4[/b]. Raise or lower this if the rings look too small or too large on your headset.
+[*][b]debugLogs[/b] — [i]true[/i] or [i]false[/i]. Extra UE4SS console output for troubleshooting. Default when omitted: [b]false[/b]. Leave this off for normal play; the only always-on line is [b][LootMap] vX.Y.Z loaded successfully[/b].
+[*][b]filterLabel.x[/b] / [b]filterLabel.y[/b] — Position of the category label on the paper. Default: [b]-39[/b] / [b]35[/b]. On the paper, +X is up and +Y is right.
+[*][b]types.chests.enabled[/b] / [b]types.guns.enabled[/b] / [b]types.valuables.enabled[/b] / [b]types.artifacts.enabled[/b] — Include that type in pin drawing and in the filter cycle. Default: all [b]true[/b].
+[*][b]types.ammoCrates.enabled[/b] — Include large ammo crates. Default: [b]true[/b]. Crates are not a separate filter; they appear with Guns and All when both guns and ammo crates are enabled.
+[*][b]types.*.color[/b] — Per-type pin color as 8-bit RGB, for example [b]{ R = 255, G = 114, B = 33 }[/b]. Defaults match the colors listed under Features.
+[/list]
+
+Example:
+
+[code]return {
+    pinsDefaultShown = true,
+    pinScale = 0.4,
+    debugLogs = false,
+    filterLabel = {
+        x = -39,
+        y = 35,
+    },
+    types = {
+        chests = {
+            enabled = true,
+            color = { R = 255, G = 114, B = 33 },
+        },
+        guns = {
+            enabled = true,
+            color = { R = 5, G = 33, B = 248 },
+        },
+        ammoCrates = {
+            enabled = true,
+            color = { R = 64, G = 224, B = 208 },
+        },
+        valuables = {
+            enabled = true,
+            color = { R = 3, G = 144, B = 48 },
+        },
+        artifacts = {
+            enabled = true,
+            color = { R = 146, G = 22, B = 223 },
+        },
+    },
+}[/code]
+
+The mod writes [b]runtime.lua[/b] next to config to remember whether pins are shown and which category is selected. You do not need to edit that file. Delete it to reset visibility back to [b]pinsDefaultShown[/b] and [b]All[/b] on the next launch.
+
+[heading]Installation Instructions[/heading]
+[b]Requirements[/b]
+[list]
+[*][b]Into the Radius[/b] game version 2.7
+[*][url=https://www.nexusmods.com/intotheradiusvr/mods/359]UE4SS For ITR1[/url] — UE4SS packaged for the ITR1 [b]Content/Paks[/b] + [b]LuaMods[/b] layout. Other UE4SS builds are unsupported.
+[*]Optional: [url=https://www.nexusmods.com/site/mods/348]Into the Radius VR - Vortex Extension[/url] if you install mods with Vortex.
+[/list]
+
+Install UE4SS first. After a correct UE4SS install you should have [b]UE4SS.dll[/b] and [b]LuaMods[/b] under [b]IntoTheRadius\Content\Paks[/b], plus the loader files in [b]Binaries\Win64[/b]. Follow the UE4SS For ITR1 page for that step.
+
+[b]Vortex[/b]
+[list=1]
+[*]Install and enable the Into the Radius VR Vortex extension, then install UE4SS For ITR1 through Vortex.
+[*]Download LootMap from this page and install it with Vortex (or import the zip).
+[*]Deploy mods. Vortex should place the [b]LootMap[/b] folder in [b]LuaMods[/b].
+[*]Launch the game and load a save.
+[/list]
+
+[b]Manual install[/b]
+[list=1]
+[*]Download the LootMap archive and extract it.
+[*]Copy the [b]LootMap[/b] folder into: [b]Steam\steamapps\common\IntoTheRadius\IntoTheRadius\Content\Paks\LuaMods\[/b]
+[*]Confirm the folder looks like this:
+[/list]
+
+[code]IntoTheRadius\
+  IntoTheRadius\
+    Content\
+      Paks\
+        LuaMods\
+          LootMap\
+            enabled.txt
+            config.lua
+            Scripts\
+              main.lua
+              (other LootMap scripts)[/code]
+
+[list=1]
+[*]If [b]LuaMods\mods.txt[/b] exists, add the line [b]LootMap : 1[/b] (Vortex usually does this for you). An [b]enabled.txt[/b] file in the LootMap folder is also required and is included in the download.
+[*]Launch the game and load a save.
+[/list]
+
+[b]Check that it loaded[/b]
+[list]
+[*]The UE4SS console should print [b][LootMap] vX.Y.Z loaded successfully[/b].
+[*]Travel to a Radius zone, open the handheld local map, and look for colored loot pins plus a [b]LootMap:[/b] label on the paper.
+[*]Press Thumb Up (safety/fire select) on the map to cycle filters.
+[/list]
+
+[b]Uninstall[/b]
+Delete the [b]LootMap[/b] folder from [b]LuaMods[/b], and remove the [b]LootMap : 1[/b] line from [b]mods.txt[/b] if you added it.

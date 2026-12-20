@@ -7,6 +7,9 @@
 # Machine-local game paths for deploy
 /local.paths.psd1
 
+# Nexus / Vortex release zips
+/dist/
+
 # Git worktrees (isolated feature checkouts)
 .worktrees/
 
