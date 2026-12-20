@@ -18,6 +18,13 @@ local RESYNC_DELAY_MS = 40
 --- True while a resync is running on the game thread.
 local busy = false
 
+--- Bumped when a resync starts and again when it finishes.
+--- The abort watchdog no-ops when the generation moved on.
+local resyncGeneration = 0
+
+--- True while the one-shot post-abort recovery resync is being entered.
+local recoverArmed = false
+
 --- Monotonic token so only the latest scheduled resync runs.
 local pendingToken = 0
 
@@ -79,6 +86,10 @@ end
 
 --- Clear and rebuild loot pins for the current visibility filter (game thread).
 --- Skips hub worlds and respects hidden state. No-ops if already busy.
+--- Arms a deferred watchdog before any pin work. A UE4SS nullptr member call
+--- (SetHiddenInGame on a dead marker) aborts this callback despite pcall, which
+--- would otherwise leave busy true and skip every later resync until reload.
+--- If that happens, the watchdog clears the latch and retries the resync once.
 --- @param config table merged config
 --- @param state { shown: boolean, category: string } visibility state
 --- @param source string log label (e.g. "ui:SelectTab", "thumb:cycle")
@@ -88,7 +99,31 @@ function MapService.resync(config, state, source)
         return
     end
     busy = true
+    local mayRecover = not recoverArmed
     ExecuteInGameThread(function()
+        resyncGeneration = resyncGeneration + 1
+        local myGeneration = resyncGeneration
+
+        --- Clear busy and retry once when this callback did not finish.
+        --- @return nil
+        local function watchdog()
+            if resyncGeneration ~= myGeneration then
+                return
+            end
+            resyncGeneration = myGeneration + 1
+            busy = false
+            Log.debug("resync aborted [%s]", tostring(source))
+            if mayRecover then
+                recoverArmed = true
+                MapService.resync(config, state, tostring(source) .. ":recover")
+                recoverArmed = false
+            end
+        end
+
+        if type(ExecuteWithDelay) == "function" then
+            ExecuteWithDelay(0, watchdog)
+        end
+
         local ok, err = pcall(function()
             -- Pins first. UE4SS hard Errors inside FilterLabel (even in pcall) can
             -- abort the rest of this game-thread callback — never run the label before pins.
@@ -120,6 +155,9 @@ function MapService.resync(config, state, source)
         if not ok then
             Log.debug("resync error: %s", tostring(err))
         end
+        -- Invalidate the watchdog. A hard abort skips this and the delayed
+        -- check treats the unchanged generation as "callback did not finish".
+        resyncGeneration = resyncGeneration + 1
         busy = false
     end)
 end

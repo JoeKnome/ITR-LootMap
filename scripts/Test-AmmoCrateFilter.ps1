@@ -79,8 +79,8 @@ if ($presentBody -notmatch 'pin\.kind\s*==\s*"ammoCrates"\s+then\s+present\.guns
     throw "FAIL: Loot.presentKinds must map pin.kind == `"ammoCrates`" to present.guns = true"
 }
 $verSrc = Get-Content (Join-Path $scripts "version.lua") -Raw
-if ($verSrc -notmatch 'return\s+"1\.8\.0"') {
-    throw "FAIL: version.lua must return 1.8.0"
+if ($verSrc -notmatch 'return\s+"1\.8\.1"') {
+    throw "FAIL: version.lua must return 1.8.1"
 }
 
 $lua = Get-Command lua -ErrorAction SilentlyContinue

@@ -91,11 +91,16 @@ local function forceShow(widget)
 end
 
 --- Force a marker widget hidden in-game (does not destroy the component).
+--- Re-checks validity immediately before the call. A dead component can still
+--- report IsValid and then hard-abort the caller; Pins.clear arms a continuation
+--- so that case does not skip every widget after this one.
 --- @param widget any UWidgetComponent
 --- @return nil
 local function forceHide(widget)
     pcall(function()
-        widget:SetHiddenInGame(true, true)
+        if Util.isValidUObject(widget) then
+            widget:SetHiddenInGame(true, true)
+        end
     end)
 end
 
@@ -124,15 +129,73 @@ local function placeOne(map, world, rgb, scale)
     return true
 end
 
---- Hide all tracked loot pins and clear the applied list.
+--- Hide all tracked loot pins and forget them.
+--- The tracked list is dropped before any SetHiddenInGame. UE4SS can report a
+--- destroyed marker component as IsValid, then hard-abort the game-thread
+--- callback on the member call — pcall does not contain that error. Forgetting
+--- the list first stops a later resync from calling the same dead widget again.
+--- One deferred continuation is armed before the hides so widgets the aborted
+--- loop never reached still get hidden. ExecuteWithDelay must run that
+--- continuation on a later turn, not inline.
 --- @return nil
 function Pins.clear()
-    for _, widget in ipairs(applied) do
-        if Util.isValidUObject(widget) then
-            forceHide(widget)
-        end
-    end
+    local widgets = applied
     applied = {}
+    if #widgets == 0 then
+        return
+    end
+
+    local nextIndex = 1
+    local armed = false
+    local running = false
+
+    --- Forward declaration so resumeHide can call the loop defined below.
+    --- @type fun(): nil
+    local hideRest
+
+    --- Resume hideRest after SetHiddenInGame hard-aborts the sync loop.
+    --- Clears `running` so a previous attempt that died mid-call cannot block it.
+    --- @return nil
+    local function resumeHide()
+        armed = false
+        running = false
+        hideRest()
+    end
+
+    --- Queue resumeHide. Failures leave the sync loop able to arm again.
+    --- @return boolean true when the deferred call was queued
+    local function scheduleResume()
+        if type(ExecuteWithDelay) ~= "function" then
+            return false
+        end
+        local ok = pcall(function()
+            ExecuteWithDelay(0, resumeHide)
+        end)
+        return ok
+    end
+
+    --- Hide the remaining snapshot synchronously. Arms resumeHide before the
+    --- first call that still has widgets after it.
+    --- @return nil
+    function hideRest()
+        if running then
+            return
+        end
+        running = true
+        while nextIndex <= #widgets do
+            local widget = widgets[nextIndex]
+            nextIndex = nextIndex + 1
+            if nextIndex <= #widgets and not armed and scheduleResume() then
+                armed = true
+            end
+            if Util.isValidUObject(widget) then
+                forceHide(widget)
+            end
+        end
+        running = false
+    end
+
+    hideRest()
 end
 
 --- Clear existing loot pins and place pinList on the current local map.
