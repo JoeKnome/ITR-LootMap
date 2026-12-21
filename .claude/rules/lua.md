@@ -6,8 +6,6 @@ paths:
 
 # Lua standards
 
-Ported from the Cursor rule `lua-doc-comments.mdc`.
-
 ## Document every function
 
 Every Lua function, **including `local` helpers**, gets LuaLS (EmmyLua) annotations directly above it:

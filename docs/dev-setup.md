@@ -33,7 +33,7 @@ Repo uses `src/scripts` (common source convention). Deploy remaps to `Scripts` t
 
 ## One-time setup
 
-1. **Lua language server** — install the recommended VS Code/Cursor extension `sumneko.lua` (see `.vscode/extensions.json`).
+1. **Lua language server** — install the recommended VS Code extension `sumneko.lua` (see `.vscode/extensions.json`).
 2. **Game path** — copy `local.paths.psd1.example` → `local.paths.psd1` and set `LuaMods` if needed (default Steam path is already in the example).
 3. **API stubs** — run:
    ```powershell
@@ -41,7 +41,7 @@ Repo uses `src/scripts` (common source convention). Deploy remaps to `Scripts` t
    ```
    Pulls `Types.lua` / `UEHelpers` into `ue4ss-shared/` (gitignored). **Do not `require` these files from mod code** — they are for the language server only. Runtime `require("UEHelpers")` still comes from the game’s `LuaMods/shared`.
 4. **Game type dumps** — if `types/` is empty: launch the game, UE4SS GUI → **Dumpers** → **Generate Lua Types**, then copy `LuaMods/shared/types/*.lua` into this repo’s `types/` (or junction that folder here). Already present dumps can stay.
-5. Reload the Cursor/VS Code window so Sumneko picks up `.luarc.json`.
+5. Reload the VS Code window so Sumneko picks up `.luarc.json`.
 
 `.luarc.json` raises preload limits (ITR dumps are large) and registers `types` + `ue4ss-shared` as `workspace.library`. Annotate with `---@type` / `---@class` for strong completion on game types.
 

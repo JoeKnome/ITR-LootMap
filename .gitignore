@@ -13,8 +13,7 @@
 # Git worktrees (isolated feature checkouts)
 .worktrees/
 
-# Cursor / agent local state and Superpowers artifacts (not shipped)
-.cursor/
+# Superpowers artifacts (not shipped)
 .superpowers/
 superpowers/
 
