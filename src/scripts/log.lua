@@ -2,14 +2,19 @@
   Central LootMap logging.
 
   Debug lines are gated by config.debugLogs (via Log.setEnabled).
-  When disabled, Log.debug / Log.info are no-ops (no string.format work beyond
+  When disabled, Log.debug is a no-op (no string.format work beyond
   the enabled check — format args are still evaluated by Lua callers; keep
   call sites cheap).
 
-  The only always-on print for a shipped build is the load confirmation in main.lua.
+  The only always-on prints for a shipped build are the load confirmation in
+  main.lua and config warnings (values the player must fix).
 ]]
 
 local Log = {}
+
+--- Console prefix for every line this mod prints.
+--- @type string
+Log.PREFIX = "[LootMap] "
 
 --- When false, debug/info logging is a no-op.
 local enabled = false
@@ -22,10 +27,17 @@ function Log.setEnabled(on)
     enabled = on and true or false
 end
 
---- Whether debug logging is currently enabled.
---- @return boolean
-function Log.isEnabled()
-    return enabled
+--- Print a line unconditionally with the mod prefix and a trailing newline.
+--- Reserved for the load confirmation and config warnings the player must see.
+--- @param fmt string string.format pattern (without trailing newline)
+--- @param ... any format arguments
+--- @return nil
+function Log.always(fmt, ...)
+    local ok, msg = pcall(string.format, fmt, ...)
+    if not ok then
+        msg = "log format error: " .. tostring(msg)
+    end
+    print(Log.PREFIX .. msg .. "\n")
 end
 
 --- Print a debug line when logging is enabled. Prefixes "[LootMap] " and a newline.
@@ -37,20 +49,7 @@ function Log.debug(fmt, ...)
     if not enabled then
         return
     end
-    local ok, msg = pcall(string.format, fmt, ...)
-    if not ok then
-        print(string.format("[LootMap] log format error: %s\n", tostring(msg)))
-        return
-    end
-    print(string.format("[LootMap] %s\n", msg))
-end
-
---- Alias for Log.debug (same gate). Prefer Log.debug for new call sites.
---- @param fmt string
---- @param ... any
---- @return nil
-function Log.info(fmt, ...)
-    Log.debug(fmt, ...)
+    Log.always(fmt, ...)
 end
 
 return Log

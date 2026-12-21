@@ -1,5 +1,5 @@
 --[[
-  Resolve on-disk paths for LootMap config / runtime.
+  Resolve on-disk paths for LootMap config.ini / runtime.lua.
 
   ITR runs UE4SS from Content/Paks (override). CWD is typically Win64, so we try
   several relative candidates. First readable hit wins and is cached.
@@ -96,9 +96,15 @@ function Paths.modRoot()
     return cachedRoot
 end
 
---- Full path to player-editable config.lua.
+--- Full path to the player's config.ini (created by the mod on first load).
 --- @return string
 function Paths.configFile()
+    return Paths.modRoot() .. "/config.ini"
+end
+
+--- Full path to the config.lua that LootMap 1.x shipped (read once to migrate).
+--- @return string
+function Paths.legacyConfigFile()
     return Paths.modRoot() .. "/config.lua"
 end
 

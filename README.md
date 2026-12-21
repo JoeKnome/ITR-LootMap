@@ -1,30 +1,27 @@
-# ITR-LootMap
+# LootMap
 
-A UE4SS Lua mod for **Into the Radius 1** that places markers on the handheld local map for nearby loot: chests, guns, valuables, and artifacts.
+A UE4SS Lua mod for **Into the Radius 1** that puts colored pins on the handheld local map for nearby loot: chests, guns, large ammo crates, valuables and artifacts. Players cycle the filter with the B button (the game's `ThumbUp` input) while holding the map. No game assets are replaced.
 
 In-game mod folder name: **`LootMap`**.
 
-## Status
-
-Design: [`docs/design.md`](docs/design.md). Exploration notes: [`docs/exploration/`](docs/exploration/).  
-Dev environment: [`docs/dev-setup.md`](docs/dev-setup.md).
+Download: [Nexus Mods](https://www.nexusmods.com/intotheradiusvr/mods/614) or [GitHub releases](https://github.com/JoeKnome/ITR-LootMap/releases). Player instructions: [`packaging/README.md`](packaging/README.md). Design: [`docs/design.md`](docs/design.md). Exploration notes: [`docs/exploration/`](docs/exploration/).
 
 ## Quick start (developers)
 
 ```powershell
-# IntelliSense stubs (gitignored)
-.\scripts\Setup-DevEnvironment.ps1
-
-# Push package to the game
-.\scripts\Deploy-LootMap.ps1
-
-# Build a Vortex-ready Nexus zip in dist/
-.\scripts\Package-LootMap.ps1
+.\scripts\Setup-DevEnvironment.ps1   # IntelliSense stubs (gitignored)
+.\scripts\Test-Config.ps1            # config tests (needs lua on PATH)
+.\scripts\Deploy-LootMap.ps1         # push to the game
+.\scripts\Package-LootMap.ps1        # build dist\LootMap-<ver>.zip
 ```
 
-Install the **Lua** extension (sumneko). Keep `types/` (game dumps) and `ue4ss-shared/` local — they are not committed and are never part of the mod zip.
+Full setup: [`docs/dev-setup.md`](docs/dev-setup.md). Agent instructions: [`CLAUDE.md`](CLAUDE.md). Keep `types/` (game dumps) and `ue4ss-shared/` local; they are not committed and are never part of the mod zip.
 
 ## Requirements
 
 - Into the Radius 1 (2.7)
-- UE4SS 3.0.1 (ITR `Content/Paks` + `LuaMods` layout)
+- [UE4SS For ITR1](https://www.nexusmods.com/intotheradiusvr/mods/359)
+
+## License
+
+[MIT](LICENSE)

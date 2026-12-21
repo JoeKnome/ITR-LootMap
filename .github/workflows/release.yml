@@ -1,0 +1,85 @@
+# Build the mod zip on every published GitHub release, attach it to the release,
+# and (once configured) upload it to Nexus Mods as a new version of the main file
+# on https://www.nexusmods.com/intotheradiusvr/mods/614.
+#
+# The upload action can only add versions to a file that already exists, so the
+# first file (1.8.1) is uploaded by hand on Nexus. Then, in GitHub:
+#   Settings > Secrets and variables > Actions
+#     secret   NEXUSMODS_API_KEY  (https://www.nexusmods.com/settings/api-keys)
+#     variable NEXUS_MOD_ID       the "Unique Mod ID" in that same Advanced view
+#                                 (18408229831270), not the 614 in the page URL;
+#                                 the changelog call returns 404 with 615
+#     variable NEXUS_FILE_ID      (mod page Files tab, tick "Advanced")
+# Until NEXUS_FILE_ID is set, the Nexus step is skipped.
+#
+# Nexus-Mods/upload-action is in beta and has renamed inputs before (beta.8).
+# Inputs below were checked against v1.0.0-beta.11 (2026-12-20).
+
+name: release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package
+        id: pkg
+        shell: powershell
+        run: |
+          $zip = & .\scripts\Package-LootMap.ps1 | Select-Object -Last 1
+          $ver = (Select-String -Path src\scripts\version.lua -Pattern 'return\s+"([^"]+)"').Matches[0].Groups[1].Value
+          "zip=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "name=$(Split-Path $zip -Leaf)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Check tag matches version.lua
+        if: github.event_name == 'release'
+        shell: powershell
+        run: |
+          if ("${{ github.event.release.tag_name }}" -ne "v${{ steps.pkg.outputs.version }}") {
+            throw "Tag ${{ github.event.release.tag_name }} does not match version.lua v${{ steps.pkg.outputs.version }}"
+          }
+
+      - name: Attach zip to GitHub release
+        if: github.event_name == 'release'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "${{ steps.pkg.outputs.zip }}" --clobber
+
+      - name: Changelog lines for Nexus
+        id: notes
+        if: github.event_name == 'release' && vars.NEXUS_FILE_ID != ''
+        shell: powershell
+        env:
+          BODY: ${{ github.event.release.body }}
+        run: |
+          # Nexus takes one changelog entry per line; drop markdown bullets and blank lines.
+          $lines = @(($env:BODY -split "`r?`n") | ForEach-Object { $_ -replace '^\s*[-*]\s+', '' } | Where-Object { $_.Trim() -ne '' })
+          $delim = "EOF_" + [guid]::NewGuid().ToString("N")
+          "text<<$delim" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $lines | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $delim | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload to Nexus Mods
+        if: github.event_name == 'release' && vars.NEXUS_FILE_ID != ''
+        uses: Nexus-Mods/upload-action@v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ vars.NEXUS_FILE_ID }}
+          filename: ${{ steps.pkg.outputs.zip }}
+          version: ${{ steps.pkg.outputs.version }}
+          display_name: LootMap ${{ steps.pkg.outputs.version }}
+          archive_existing_version: true
+          update_mod_version: true
+          mod_id: ${{ vars.NEXUS_MOD_ID }}
+          changelog: ${{ steps.notes.outputs.text }}

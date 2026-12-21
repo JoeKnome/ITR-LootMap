@@ -1,20 +1,19 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $scripts = Join-Path $root "src\scripts"
-$configPath = Join-Path $root "src\config.lua"
+$tmpDir = Join-Path $env:TEMP "LootMap-tests"
+New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+$configPath = Join-Path $tmpDir "ammo-config.ini"
+if (Test-Path $configPath) { Remove-Item $configPath -Force }
 $storePath = Join-Path $scripts "config_store.lua"
 
-$cfgSrc = Get-Content $configPath -Raw
-if ($cfgSrc -notmatch "ammoCrates") {
-    throw "FAIL: src/config.lua missing ammoCrates"
-}
 $storeSrc = Get-Content $storePath -Raw
 if ($storeSrc -notmatch "ammoCrates") {
     throw "FAIL: config_store.lua missing ammoCrates"
 }
-if ($storeSrc -notmatch 'EXTRA_TYPES\s*=\s*\{\s*"ammoCrates"\s*\}') {
-    throw "FAIL: config_store.lua missing EXTRA_TYPES = { `"ammoCrates`" }"
+if ($storeSrc -notmatch 'FILE_TYPES\s*=\s*\{[^}]*"ammoCrates"') {
+    throw "FAIL: config_store.lua FILE_TYPES must list ammoCrates"
 }
 if ($storeSrc -match 'TYPE_ORDER\s*=\s*\{[^}]*ammoCrates') {
     throw "FAIL: ammoCrates must not appear in TYPE_ORDER"
@@ -78,12 +77,11 @@ if ($presentBody -notmatch 'gunsCfg\s+and\s+gunsCfg\.enabled\s+and\s+ammoCfg\s+a
 if ($presentBody -notmatch 'pin\.kind\s*==\s*"ammoCrates"\s+then\s+present\.guns\s*=\s*true') {
     throw "FAIL: Loot.presentKinds must map pin.kind == `"ammoCrates`" to present.guns = true"
 }
-$verSrc = Get-Content (Join-Path $scripts "version.lua") -Raw
-if ($verSrc -notmatch 'return\s+"1\.8\.1"') {
-    throw "FAIL: version.lua must return 1.8.1"
-}
 
-$lua = Get-Command lua -ErrorAction SilentlyContinue
+$lua = Get-Command lua, lua5.4, lua54 -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $lua) {
+    $lua = Get-Command (Join-Path $env:LOCALAPPDATA "Programs\Lua\bin\lua.exe") -ErrorAction SilentlyContinue
+}
 if (-not $lua) {
     Write-Host "PASS: config + visibility + loot shape checks (install lua for Visibility/Loot logic asserts)"
     exit 0
@@ -97,11 +95,12 @@ package.path = [[$($scripts -replace '\\','/')/?.lua;]] .. package.path
 package.preload["paths"] = function()
   return {
     configFile = function() return [[$($configPath -replace '\\','/')]] end,
+    legacyConfigFile = function() return [[$($configPath -replace '\\','/')]] .. ".none" end,
     runtimeFile = function() return "" end,
   }
 end
 package.preload["log"] = function()
-  return { debug = function() end, info = function() end, setEnabled = function() end }
+  return { debug = function() end, always = function() end, setEnabled = function() end }
 end
 
 local ConfigStore = require("config_store")
@@ -119,7 +118,7 @@ print("PASS config ammoCrates")
 local Visibility = require("visibility")
 
 --- Load a fresh merged config and override ammoCrates and guns enabled flags for testing.
---- Reads config.lua via the stubbed Paths module without mutating shared fixtures.
+--- Reads a temp config.ini via the stubbed Paths module without mutating shared fixtures.
 --- @param ammoEnabled boolean whether types.ammoCrates.enabled is enabled
 --- @param gunsEnabled boolean whether types.guns.enabled is enabled
 --- @return table merged config table with overridden enabled flags

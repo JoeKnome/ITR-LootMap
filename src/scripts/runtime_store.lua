@@ -1,5 +1,5 @@
 --[[
-  Persisted visibility state. Separate from config.lua so player edits are never clobbered.
+  Persisted visibility state. Separate from config.ini so player edits are never clobbered.
   Written to <LuaMods>/LootMap/runtime.lua
 ]]
 
@@ -47,10 +47,9 @@ local function serialize(state)
     )
 end
 
---- Load runtime visibility; seed from config when the file is absent.
---- @param config table merged config (uses pinsDefaultShown on first run)
+--- Load runtime visibility. Without runtime.lua (first run) pins start shown on All.
 --- @return { shown: boolean, category: string }
-function RuntimeStore.load(config)
+function RuntimeStore.load()
     local path = Paths.runtimeFile()
     local data = readLuaTable(path)
     if data then
@@ -71,12 +70,12 @@ function RuntimeStore.load(config)
     end
 
     return {
-        shown = config.pinsDefaultShown ~= false,
+        shown = true,
         category = "all",
     }
 end
 
---- Persist visibility state to runtime.lua (does not touch config.lua).
+--- Persist visibility state to runtime.lua (does not touch config.ini).
 --- @param state { shown: boolean, category: string }
 --- @return boolean true if write succeeded
 function RuntimeStore.save(state)

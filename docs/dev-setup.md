@@ -4,7 +4,7 @@ ITR + UE4SS Lua workspace for **LootMap**. Game dumps and UE4SS binaries stay **
 
 ## Coding standards (AI + human)
 
-- **Doc every function** — including `local` helpers: purpose, every `---@param`, every `---@return` (project Cursor rule: lua-doc-comments).
+- **Doc every function** — including `local` helpers: purpose, every `---@param`, every `---@return` (`.claude/rules/lua.md`).
 - **Semver** — bump `src/scripts/version.lua` on every shippable edit; load log must print `vX.Y.Z`.
 - **Git** — feature branches (not worktrees); squash to one commit before merging to `main`.
 
@@ -13,14 +13,18 @@ ITR + UE4SS Lua workspace for **LootMap**. Game dumps and UE4SS binaries stay **
 | Path | Role | In git? | In mod package? |
 | --- | --- | --- | --- |
 | `src/scripts/` | Mod Lua source | yes | yes → `LootMap/Scripts/` |
-| `src/config.lua` | Player-editable defaults | yes | yes → `LootMap/config.lua` |
 | `src/enabled.txt` | ITR/Vortex Lua-mod marker | yes | yes |
-| *(game)* `runtime.lua` | Thumb visibility persistence | no | created in-game only |
+| `dev/config.ini` | Dev config (`debugLogs = true`), copied by Deploy | yes | no |
+| *(game)* `config.ini` | Player settings, written by the mod on first launch | no | no (never shipped) |
+| *(game)* `runtime.lua` | B-button filter persistence | no | created in-game only |
 | `types/` | UE4SS **Generate Lua Types** dumps | **no** | no |
 | `ue4ss-shared/` | UE4SS `Types.lua` + `UEHelpers` for IntelliSense | **no** | no |
 | `local.paths.psd1` | Machine game path | **no** | no |
 | `scripts/Deploy-LootMap.ps1` | Sync package → game | yes | no |
 | `scripts/Setup-DevEnvironment.ps1` | Refresh IntelliSense stubs | yes | no |
+| `scripts/Package-LootMap.ps1` | Build the Nexus zip | yes | no |
+| `scripts/Test-*.ps1` | Unit and shape tests (`Test-Config.ps1` covers config.ini) | yes | no |
+| `.github/workflows/release.yml` | Release: zip to GitHub release + Nexus | yes | no |
 
 Deployed name (what UE4SS / Vortex / the player see): **`LootMap`**.  
 GitHub repo name `ITR-LootMap` is unrelated to the folder under `LuaMods`.
@@ -47,7 +51,9 @@ Repo uses `src/scripts` (common source convention). Deploy remaps to `Scripts` t
 .\scripts\Deploy-LootMap.ps1
 ```
 
-Mirrors `src/scripts` → `<LuaMods>/LootMap/Scripts`, copies `enabled.txt` (and any other files at `src/` root), and ensures `mods.txt` contains `LootMap : 1`.
+Mirrors `src/scripts` → `<LuaMods>/LootMap/Scripts`, copies `enabled.txt` and `dev/config.ini` (as `config.ini`), and ensures `mods.txt` contains `LootMap : 1`.
+
+`-FreshConfig` deletes the game's `config.ini` instead of copying the dev one, so the next launch runs the first-launch path: it writes the defaults, or migrates a 1.x `config.lua` if one is in the folder.
 
 Then in-game: UE4SS **Restart All Mods**, or enable hot reload in `UE4SS-settings.ini` and use **Ctrl+R**.
 
@@ -65,13 +71,27 @@ Writes `dist/LootMap-<version>.zip` (gitignored). Zip shape:
 README.md
 LootMap/
   enabled.txt
-  config.lua
   Scripts/
     main.lua
     …
 ```
 
-Only contents of `src/` (with `scripts` renamed to `Scripts`), plus the player `packaging/README.md` at the zip root. Packaged `config.lua` sets `debugLogs = false`. Never include `types/`, `ue4ss-shared/`, or this repo’s docs tooling.
+Only contents of `src/` (with `scripts` renamed to `Scripts`), plus the player `packaging/README.md` at the zip root. No config file is shipped (the script fails if `config.ini` or `config.lua` gets in), so updates never overwrite player settings. Never include `types/`, `ue4ss-shared/`, `dev/`, or this repo’s docs tooling.
+
+## Tests
+
+```powershell
+.\scripts\Test-Config.ps1
+.\scripts\Test-AmmoCrateFilter.ps1
+.\scripts\Test-FilterLabelFormat.ps1
+.\scripts\Test-PinClearResilience.ps1
+```
+
+Need `lua` 5.4 on PATH (`winget install DEVCOM.Lua`); without it they skip the Lua parts.
+
+## Releasing
+
+Use the `release` skill (`.claude/skills/release/SKILL.md`). Publishing a GitHub release runs `.github/workflows/release.yml`, which attaches the zip and uploads it to Nexus as a new version of the main file.
 
 ## References
 

@@ -11,17 +11,17 @@ local ConfigStore = require("config_store")
 local RuntimeStore = require("runtime_store")
 local Hooks = require("hooks")
 
---- Merged player config (defaults + config.lua).
+--- Merged player config (defaults + config.ini, created on first load).
 local config = ConfigStore.load()
 
 -- Gate all debug logging before any further Log.debug calls.
 Log.setEnabled(config.debugLogs == true)
 ConfigStore.logStatus(config)
 
---- Persisted visibility state (runtime.lua or seeded from config).
-local state = RuntimeStore.load(config)
+--- Persisted visibility state (runtime.lua; pins shown on All on first run).
+local state = RuntimeStore.load()
 
 Hooks.bind(config, state)
 
--- Always-on load confirmation (only unconditional print in the shipped mod).
-print(string.format("[LootMap] v%s loaded successfully\n", VERSION))
+-- Always-on load confirmation (with config warnings, the only unconditional output).
+Log.always("v%s loaded successfully", VERSION)

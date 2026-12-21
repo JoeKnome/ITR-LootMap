@@ -4,8 +4,13 @@
   Sync this repo's mod package into the game's LuaMods/LootMap folder.
 
 .DESCRIPTION
-  Repo layout:  src/scripts/*  + src/enabled.txt  (+ optional src/config later)
-  Game layout:  <LuaMods>/LootMap/Scripts/*  + enabled.txt
+  Repo layout:  src/scripts/*  + src/enabled.txt, dev/config.ini
+  Game layout:  <LuaMods>/LootMap/Scripts/*  + enabled.txt + config.ini
+
+  Copies dev/config.ini (debug logs on) as the game's config.ini. With
+  -FreshConfig it deletes the game's config.ini instead, so the next launch
+  runs the first-launch path: writing defaults, or migrating a config.lua
+  from LootMap 1.x if one is in the folder.
 
   Does not copy types/, ue4ss-shared/, docs/, or anything outside src/.
   Ensures mods.txt lists "LootMap : 1" when present.
@@ -13,6 +18,7 @@
 [CmdletBinding()]
 param(
     [string] $LuaMods,
+    [switch] $FreshConfig,
     [switch] $WhatIf
 )
 
@@ -80,11 +86,20 @@ if (Test-Path $enabledSrc) {
     New-Item -ItemType File -Force -Path (Join-Path $destRoot "enabled.txt") | Out-Null
 }
 
-# Optional config / other non-script package files at src root (except scripts/)
-Get-ChildItem -Path $srcRoot -File -Force | Where-Object {
-    $_.Name -ne "enabled.txt"
-} | ForEach-Object {
-    Copy-Item -Force $_.FullName (Join-Path $destRoot $_.Name)
+$destConfig = Join-Path $destRoot "config.ini"
+if ($FreshConfig) {
+    if (Test-Path $destConfig) {
+        Remove-Item -Force $destConfig
+    }
+    $legacy = Join-Path $destRoot "config.lua"
+    if (Test-Path $legacy) {
+        Write-Host "  config: removed config.ini; next launch migrates the existing config.lua"
+    } else {
+        Write-Host "  config: removed config.ini; next launch writes the defaults"
+    }
+} else {
+    Copy-Item -Force (Join-Path $repoRoot "dev\config.ini") $destConfig
+    Write-Host "  config: dev\config.ini"
 }
 
 $modsTxt = Join-Path $LuaMods "mods.txt"

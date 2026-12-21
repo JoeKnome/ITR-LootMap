@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Pins.clear must forget tracked widgets before SetHiddenInGame, and resync must
 # arm an abort watchdog before that work. A UE4SS nullptr member call aborts the
 # game-thread callback despite pcall; without these, busy stays true and every
@@ -83,6 +83,7 @@ do
     out.WidgetComponent = widget
   end
   function map:UpdateMarker() end
+  valid[map] = true
 
   package.loaded["util"].foreachFound = function(_, fn)
     fn(map)

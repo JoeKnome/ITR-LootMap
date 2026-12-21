@@ -11,12 +11,12 @@
     README.md
     LootMap/
       enabled.txt
-      config.lua
       Scripts/*.lua
 
-  Repo src/config.lua keeps debugLogs = true for development. The packaged
-  config.lua ships with debugLogs = false. Does not include types/,
-  ue4ss-shared/, docs/, or other repo tooling.
+  No config file is shipped: the mod writes config.ini on first launch, so
+  updates never overwrite player settings. The build fails if a config.ini or
+  config.lua ends up in the zip. Does not include types/, ue4ss-shared/,
+  docs/, dev/, or other repo tooling.
 #>
 [CmdletBinding()]
 param()
@@ -27,7 +27,6 @@ $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 $srcRoot = Join-Path $repoRoot "src"
 $srcScripts = Join-Path $srcRoot "scripts"
 $enabledSrc = Join-Path $srcRoot "enabled.txt"
-$configSrc = Join-Path $srcRoot "config.lua"
 $versionSrc = Join-Path $srcScripts "version.lua"
 $readmeSrc = Join-Path $repoRoot "packaging\README.md"
 $distRoot = Join-Path $repoRoot "dist"
@@ -42,7 +41,6 @@ function Assert-PackageFile {
 }
 
 Assert-PackageFile $enabledSrc
-Assert-PackageFile $configSrc
 Assert-PackageFile $versionSrc
 Assert-PackageFile $readmeSrc
 if (-not (Test-Path -LiteralPath $srcScripts -PathType Container)) {
@@ -86,22 +84,6 @@ foreach ($lua in $luaFiles) {
     Copy-Item -LiteralPath $lua.FullName -Destination (Join-Path $modScripts $lua.Name) -Force
 }
 
-# Ship end-user logging defaults; leave the repo config unchanged for development.
-$configText = Get-Content -LiteralPath $configSrc -Raw
-if ($configText -notmatch '(?m)^(\s*debugLogs\s*=\s*)(true|false)(\s*,?\s*)$') {
-    throw "config.lua is missing a debugLogs = true/false assignment"
-}
-$configText = [regex]::Replace(
-    $configText,
-    '(?m)^(\s*debugLogs\s*=\s*)(true|false)(\s*,?\s*)$',
-    '${1}false${3}'
-)
-if ($configText -notmatch '(?m)^\s*debugLogs\s*=\s*false\s*,?\s*$') {
-    throw "Failed to set packaged debugLogs = false"
-}
-$utf8NoBom = New-Object System.Text.UTF8Encoding $false
-[System.IO.File]::WriteAllText((Join-Path $modRoot "config.lua"), $configText, $utf8NoBom)
-
 if (Test-Path -LiteralPath $zipPath) {
     Remove-Item -LiteralPath $zipPath -Force
 }
@@ -142,7 +124,8 @@ try {
 $required = @(
     "README.md",
     "$modName/enabled.txt",
-    "$modName/config.lua",
+    "$modName/Scripts/ini.lua",
+    "$modName/Scripts/config_store.lua",
     "$modName/Scripts/main.lua",
     "$modName/Scripts/version.lua"
 )
@@ -152,5 +135,14 @@ foreach ($need in $required) {
     }
 }
 
+foreach ($forbidden in @("$modName/config.ini", "$modName/config.lua")) {
+    if ($entries -contains $forbidden) {
+        throw "Packaged zip must not ship $forbidden (it would overwrite player settings on update)"
+    }
+}
+
 Write-Host "  entries: $($entries.Count)"
 Write-Host "Done. Upload $zipPath to Nexus."
+
+# Last pipeline output: the zip path (read by .github/workflows/release.yml).
+$zipPath

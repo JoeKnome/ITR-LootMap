@@ -11,7 +11,7 @@ Exploration notes (historical): `docs/exploration/`.
 While the player has the **local** level map open **in a Radius zone** (not the hub), the mod shows map pins for nearby loot of four kinds: **chests**, **guns**, **valuables**, and **artifacts**—with **large ammo crates** included as a **guns** subtype (turquoise ring, not a fifth ThumbUp cycle kind). Pins update from the currently loaded world only (no off-level / wall-map scanning).
 
 - Opening a chest or picking up a loot item **clears** that item’s pin on the next refresh.
-- **ThumbUp** on the handheld map cycles which pin types are visible (one forward cycle across the four kinds + Hidden).
+- **ThumbUp** (the **B** button on most controllers, the same button as safety/fire select on guns) on the handheld map cycles which pin types are visible (one forward cycle across the four kinds + Hidden).
 - A paper-map filter label shows `LootMap: <Category>` (or `LootMap: Hidden`).
 - A **config file** exposes defaults and per-type enablement/colors for player adjustment.
 - **Runtime visibility** (shown/hidden, current category) persists across sessions in a **separate** save from config.
@@ -113,22 +113,30 @@ Opening the local map, or switching a tab so the local level map is active, **au
 
 Two separate files:
 
-### Config (player-editable defaults)
+### Config (player-editable, `config.ini`, v2.0.0)
 
-Static preferences. Edited by the player (or shipped defaults). Not overwritten by thumb controls.
+Static preferences in a flat `key = value` file the player edits in Notepad. The zip ships **no** config file: on first launch the mod writes `config.ini` with commented defaults (`ConfigStore.DEFAULT_TEXT`), so Vortex or manual updates never overwrite the player's settings. Read by `ini.lua` (BOM, CRLF, `;`/`#` comments, inline comments after whitespace, quotes, case-insensitive keys); a bad line is skipped and reported without affecting other lines.
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| Pins default shown | Initial shown/hidden when **no** runtime settings exist yet | **Shown** |
-| Pin scale | `UpdateMarker` ScaleMultiplier for loot pins | **0.4** |
-| Debug logs | Verbose UE4SS console logging via central `Log` module | **false** (end user); **true** in repo/dev `config.lua` |
-| Filter label `x` / `y` | Paper-local position (+X up, +Y right) | `-39` / `35` |
-| Per type: enabled | Include type in population and cycle | **All enabled** |
-| Per type: color | RGB override | Colors in §2 |
+| `pinScale` | `UpdateMarker` ScaleMultiplier for loot pins (must be above 0) | **0.4** |
+| `chests`, `guns`, `ammoCrates`, `valuables`, `artifacts` | Include type in population and cycle (`true`/`false`, also yes/no/on/off/1/0) | **all true** |
+| `<type>Color` | RGB as three whole numbers 0-255 (`255, 114, 33`; commas, spaces or parentheses) | Colors in §2 |
+| `debugLogs` | Verbose UE4SS console logging (not in the generated file) | **false**; **true** in `dev/config.ini` |
+| `filterLabelX` / `filterLabelY` | Paper-local label position, +X up, +Y right (not in the generated file) | `-39` / `35` |
 
-`types.ammoCrates` is configurable for `enabled` and `color` alongside the four main kinds, but is **not** a ThumbUp cycle step: crate pins are drawn with **Guns** and **All** (when `types.guns.enabled` and `types.ammoCrates.enabled` are both true), and the filter label remains `LootMap: Guns`.
+A missing key or empty value uses the default silently. An unusable value, an unknown key (likely a typo, including the removed 1.x `pinsDefaultShown`) or an unreadable line uses the default and prints an always-on `[LootMap] WARNING: config.ini line N: ...` naming the key and value.
 
-Only the load line (`[LootMap] vX.Y.Z loaded successfully`) prints when debug logs are off.
+`ammoCrates` is configurable for enabled and color alongside the four main kinds, but is **not** a ThumbUp cycle step: crate pins are drawn with **Guns** and **All** (when `guns` and `ammoCrates` are both true), and the filter label remains `LootMap: Guns`.
+
+**Migration from 1.x:** LootMap 1.x shipped `config.lua` (a Lua table). When `config.ini` is missing and a `config.lua` exists, the mod runs it in an empty environment (no access to `os`, `io` or game functions), carries `pinScale`, `types.*.enabled`/`color`, and non-default `debugLogs`/`filterLabel` into the new `config.ini`, then renames the old file to `config.lua.old`. An unreadable `config.lua` gives defaults plus a warning. `pinsDefaultShown` is dropped.
+
+Only the load line (`[LootMap] vX.Y.Z loaded successfully`) and config warnings print when debug logs are off.
+
+**In-game checks, 2026-12-20, v2.0.0 (passed):**
+
+- Migration: a 1.x `config.lua` with `pinScale = 0.8`, white chests and `debugLogs = true` became `config.ini` with those values (`config migrated` in the log), the old file became `config.lua.old`, and pins were larger with white chests (user check). The B-button cycle and filter label worked as before.
+- Warnings: `gunsColor = red` and a misspelled `artifactColor` each printed an always-on `[LootMap] WARNING: config.ini line N: ...`, and both pin types kept their default colors (user check).
 
 ### Runtime settings (mod-owned)
 
@@ -139,11 +147,11 @@ Persisted visibility state written by the mod when the player uses ThumbUp. Kept
 | Pins hidden vs shown | Current visibility |
 | Current category | `all` or which single type |
 
-On first run (no runtime file), seed shown/hidden from config’s “pins default shown” and category `all`. Later sessions load runtime settings and ignore that config default for visibility.
+On first run (no runtime file), pins start **shown** on category `all`. Later sessions load runtime settings.
 
 | File | Path |
 | --- | --- |
-| Config | `<LuaMods>/LootMap/config.lua` (shipped from `src/config.lua`) |
+| Config | `<LuaMods>/LootMap/config.ini` (mod-written on first launch; not shipped, not in git) |
 | Runtime | `<LuaMods>/LootMap/runtime.lua` (mod-written; not in git) |
 
 ---
