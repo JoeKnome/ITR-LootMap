@@ -51,3 +51,4 @@ Delete the `LootMap` folder and its `mods.txt` line.
 ## My other mods
 
 - [Longer Oil Spray](https://www.nexusmods.com/intotheradiusvr/mods/615)
+- [Fine Detail View](https://www.nexusmods.com/intotheradiusvr/mods/616)
