@@ -5,6 +5,9 @@
   (early BPA_BaseItem hooks hard-fail). Attach after LoadMap / when the
   handheld map class is available.
 
+  Every callback here runs on the game thread, only notes what happened and
+  returns; MapService does the work over the next frames (see frame.lua).
+
   Filter input: a single ThumbUp hook (fires on Steam Frame and other devices).
   Hide is a step in the forward cycle — not a separate button.
 
@@ -14,10 +17,8 @@
 
 local Util = require("util")
 local Log = require("log")
-local Visibility = require("visibility")
-local RuntimeStore = require("runtime_store")
+local Frame = require("frame")
 local MapService = require("map_service")
-local Loot = require("loot")
 
 local Hooks = {}
 
@@ -45,6 +46,21 @@ local CANDIDATE_GAME_MODE_OWNERS = {
 local lifecycleReady = false
 local loadHooksInstalled = false
 local tideHookReady = false
+local tickHookReady = false
+
+--- Player character class; its tick drives the refresh.
+local PLAYER_CLASS = "BP_PRPlayerCharacter_IKv4_C"
+local PLAYER_PATH = "/Game/ITR/Player/BP_PRPlayerCharacter_IKv4.BP_PRPlayerCharacter_IKv4_C"
+
+--- Runs after every zone load. LoadMap doesn't: zones stream into one world.
+local ZONE_LOADED = "/Script/IntoTheRadius.PRGameMode:OnLevelLoaded"
+
+--- Tries left to hook the player's tick when the map is opened. Each failed one
+--- costs a whole-game search.
+local tickRetries = 3
+
+--- Wait after a level load before looking for the classes to hook (ms).
+local ATTACH_DELAY_MS = 500
 
 --- Live discovered game mode class path, when known.
 --- @type string|nil
@@ -58,70 +74,10 @@ local hooked = {}
 --- @type string|nil
 local discoveredMapClassPath = nil
 
---- Bound config reference for hook callbacks.
---- @type table|nil
-local configRef = nil
-
---- Bound runtime visibility state for hook callbacks.
---- @type table|nil
-local stateRef = nil
-
---- True if ThumbUp fired in the current debounce window.
-local thumbPending = false
-
---- True if a ThumbUp debounce flush is already scheduled.
-local thumbFlushScheduled = false
-
---- Debounce window so a duplicated ThumbUp in one press counts once (ms).
-local THUMB_DEBOUNCE_MS = 50
-
---- Persist visibility state to runtime.lua.
---- @return nil
-local function persistState()
-    if not stateRef then
-        return
-    end
-    RuntimeStore.save(stateRef)
-end
-
---- Advance the filter cycle forward and schedule a pin redraw.
---- Skips loot kinds that currently have zero world instances.
---- @return nil
-local function applyCycleForward()
-    if not configRef or not stateRef then
-        return
-    end
-    local present = Loot.presentKinds(configRef)
-    Visibility.cycleForward(configRef, stateRef, present)
-    local label = stateRef.shown and tostring(stateRef.category) or "hidden"
-    Log.debug("cycle → shown=%s filter=%s", tostring(stateRef.shown), label)
-    persistState()
-    MapService.scheduleThumbResync(configRef, stateRef, "cycle")
-end
-
---- Record a ThumbUp fire and schedule a debounced forward cycle.
---- @return nil
-local function noteThumbUp()
-    thumbPending = true
-    if thumbFlushScheduled then
-        return
-    end
-    thumbFlushScheduled = true
-    ExecuteWithDelay(THUMB_DEBOUNCE_MS, function()
-        thumbFlushScheduled = false
-        if not thumbPending then
-            return
-        end
-        thumbPending = false
-        applyCycleForward()
-    end)
-end
-
 --- True if hook Context is a BP_HandheldMap instance.
---- @param context any RegisterHook Context param
+--- @param obj any unwrapped Context
 --- @return boolean
-local function isHandheldMapContext(context)
-    local obj = Util.unwrapParam(context)
+local function isHandheldMap(obj)
     if not Util.isValidUObject(obj) then
         return false
     end
@@ -185,41 +141,13 @@ local function classAssetPathFromObject(obj)
     return string.match(full, "%s(/.+)$")
 end
 
---- FindFirstOf BP_HandheldMap_C when present in the world.
+--- First object of a class in memory. Slow (looks through every object), so
+--- only used while attaching.
+--- @param className string UE class short name
 --- @return any|nil
-local function findFirstHandheldMap()
-    local found = nil
-    pcall(function()
-        found = FindFirstOf("BP_HandheldMap_C")
-    end)
-    if Util.isValidUObject(found) then
-        return found
-    end
-    return nil
-end
-
---- FindFirstOf BP_PRGameMode_C when present in the world.
---- @return any|nil
-local function findFirstGameMode()
-    local found = nil
-    pcall(function()
-        found = FindFirstOf("BP_PRGameMode_C")
-    end)
-    if Util.isValidUObject(found) then
-        return found
-    end
-    return nil
-end
-
---- Clear opened-stash session after tide and rebuild pins if bound.
---- Avoids FireOnTideHappening (Fire* stash hooks have crashed on this UE4SS).
---- @return nil
-local function afterTideFinished()
-    Loot.resetSession()
-    Log.debug("tide finished: opened-stash session cleared")
-    if configRef and stateRef then
-        MapService.scheduleUiResync(configRef, stateRef, "OnTideFinished")
-    end
+local function findFirst(className)
+    local ok, obj = pcall(FindFirstOf, className)
+    return ok and Util.isValidUObject(obj) and obj or nil
 end
 
 --- Discover BP_PRGameMode and attach OnTideFinished (safe to call repeatedly).
@@ -245,7 +173,7 @@ function Hooks.registerTideHook()
     if discoveredGameModeClassPath then
         add(discoveredGameModeClassPath)
     end
-    local gameMode = findFirstGameMode()
+    local gameMode = findFirst("BP_PRGameMode_C")
     if gameMode then
         local path = classAssetPathFromObject(gameMode)
         if path then
@@ -258,9 +186,8 @@ function Hooks.registerTideHook()
     end
 
     for _, owner in ipairs(owners) do
-        if tryRegisterHook(owner .. ":OnTideFinished", function()
-            afterTideFinished()
-        end) then
+        -- Not FireOnTideHappening: Fire* stash hooks have crashed on this UE4SS.
+        if tryRegisterHook(owner .. ":OnTideFinished", MapService.onTide) then
             discoveredGameModeClassPath = owner
             tideHookReady = true
             Log.debug("tide hook on %s", owner)
@@ -276,10 +203,11 @@ end
 --- @return nil
 local function registerThumbUpOnOwner(owner, requireMapContext)
     tryRegisterHook(owner .. ":ThumbUp", function(Context)
-        if requireMapContext and not isHandheldMapContext(Context) then
+        local map = Util.unwrapParam(Context)
+        if requireMapContext and not isHandheldMap(map) then
             return
         end
-        noteThumbUp()
+        MapService.onPress(map)
     end)
 end
 
@@ -293,7 +221,7 @@ local function registerThumbHooks(mapOwner)
     end
 end
 
---- Discover handheld map class and attach Inspect / OnMapEvent / SelectTab / ThumbUp.
+--- Discover handheld map class and attach OnMapEvent / OnGripRelease / SelectTab / ThumbUp.
 --- Safe to call repeatedly; no-ops once lifecycleReady.
 --- @return boolean true if lifecycle hooks are attached
 function Hooks.registerLifecycle()
@@ -317,7 +245,7 @@ function Hooks.registerLifecycle()
     if discoveredMapClassPath then
         add(discoveredMapClassPath)
     end
-    local map = findFirstHandheldMap()
+    local map = findFirst("BP_HandheldMap_C")
     if map then
         local path = classAssetPathFromObject(map)
         if path then
@@ -331,25 +259,22 @@ function Hooks.registerLifecycle()
 
     for _, owner in ipairs(owners) do
         local got = false
-        if tryRegisterHook(owner .. ":Inspect", function(_, On)
-            if Util.unwrapParam(On) == true then
-                MapService.scheduleUiResync(configRef, stateRef, "Inspect/open")
-            else
-                MapService.clearPins()
-            end
+        -- Grabbing the map opens it (OnGrip calls OnMapEvent), letting go
+        -- closes it. Inspect is never called on the map (design.md section 6).
+        if tryRegisterHook(owner .. ":OnMapEvent", function(Context)
+            Hooks.retryTickHook()
+            MapService.onMapEvent(Util.unwrapParam(Context), "open")
         end) then
             got = true
         end
 
-        if tryRegisterHook(owner .. ":OnMapEvent", function()
-            MapService.scheduleUiResync(configRef, stateRef, "OnMapEvent")
-        end) then
+        if tryRegisterHook(owner .. ":OnGripRelease", MapService.onClose) then
             got = true
         end
 
         -- Ignore Tab arg (GetName can nullptr).
-        if tryRegisterHook(owner .. ":SelectTab", function()
-            MapService.scheduleUiResync(configRef, stateRef, "SelectTab")
+        if tryRegisterHook(owner .. ":SelectTab", function(Context)
+            MapService.onMapEvent(Util.unwrapParam(Context), "SelectTab")
         end) then
             got = true
         end
@@ -365,6 +290,55 @@ function Hooks.registerLifecycle()
     return false
 end
 
+--- Hook the player's tick, which drives the refresh one step per frame.
+--- @return boolean true if the tick hook is attached
+function Hooks.registerTickHook()
+    if tickHookReady then
+        return true
+    end
+    if tryRegisterHook(PLAYER_PATH .. ":ReceiveTick", Frame.tick) then
+        tickHookReady = true
+        return true
+    end
+    -- With a live player its class is loaded, so the function has to exist.
+    local path = classAssetPathFromObject(findFirst(PLAYER_CLASS))
+    if not path then
+        Log.debug("tick hook: no player yet")
+        return false
+    end
+    local ok, err = pcall(function()
+        RegisterHook(path .. ":ReceiveTick", Frame.tick)
+    end)
+    tickHookReady = ok
+    Log.debug("tick hook on %s: %s", path, ok and "ok" or tostring(err))
+    return ok
+end
+
+--- Try the tick hook again, now that there surely is a player. Queued, because
+--- registering a hook from inside another one isn't known to be safe.
+--- @return nil
+function Hooks.retryTickHook()
+    if tickHookReady or tickRetries <= 0 then
+        return
+    end
+    tickRetries = tickRetries - 1
+    ExecuteInGameThread(Hooks.registerTickHook)
+end
+
+--- True once every hook is attached.
+--- @return boolean
+local function allReady()
+    return lifecycleReady and tideHookReady and tickHookReady
+end
+
+--- Attach whatever isn't attached yet. Game thread only.
+--- @return nil
+local function attachMissing()
+    Hooks.registerLifecycle()
+    Hooks.registerTideHook()
+    Hooks.registerTickHook()
+end
+
 --- Install LoadMap / InitGameState / BeginPlay hooks once for cold-load attach.
 --- @return nil
 function Hooks.installLoadHooks()
@@ -373,15 +347,22 @@ function Hooks.installLoadHooks()
     end
     loadHooksInstalled = true
 
-    --- After a load transition: reset stash session and retry lifecycle / tide attach.
+    --- After a level load: forget the old level, then retry missing hooks.
     --- @return nil
     local function afterLoad()
-        Loot.resetSession()
-        ExecuteWithDelay(500, function()
-            Hooks.registerLifecycle()
-            Hooks.registerTideHook()
+        MapService.onLevelChange()
+        if allReady() then
+            return
+        end
+        ExecuteWithDelay(ATTACH_DELAY_MS, function()
+            ExecuteInGameThread(attachMissing)
         end)
     end
+
+    local zoneHooked = pcall(function()
+        RegisterHook(ZONE_LOADED, MapService.onZoneLoaded)
+    end)
+    Log.debug("zone hook: %s", zoneHooked and "ok" or "failed")
 
     if type(RegisterLoadMapPostHook) == "function" then
         pcall(function()
@@ -400,6 +381,10 @@ function Hooks.installLoadHooks()
     if type(RegisterBeginPlayPostHook) == "function" then
         pcall(function()
             RegisterBeginPlayPostHook(function(Context)
+                -- Runs for every actor that spawns: return at once when done.
+                if allReady() then
+                    return
+                end
                 local actor = Util.unwrapParam(Context)
                 if not Util.isValidUObject(actor) then
                     return
@@ -411,21 +396,22 @@ function Hooks.installLoadHooks()
                 if not tideHookReady and string.find(name, "BP_PRGameMode", 1, true) then
                     Hooks.registerTideHook()
                 end
+                if not tickHookReady and string.find(name, "BP_PRPlayerCharacter", 1, true) then
+                    Hooks.registerTickHook()
+                end
             end)
         end)
     end
 end
 
---- Bind config/state refs and start load + lifecycle hook installation.
+--- Give MapService the config and filter state, then install the hooks.
 --- @param config table merged config from ConfigStore.load
 --- @param state { shown: boolean, category: string } from RuntimeStore.load
 --- @return nil
 function Hooks.bind(config, state)
-    configRef = config
-    stateRef = state
+    MapService.bind(config, state)
     Hooks.installLoadHooks()
-    Hooks.registerLifecycle()
-    Hooks.registerTideHook()
+    ExecuteInGameThread(attachMissing)
 end
 
 return Hooks

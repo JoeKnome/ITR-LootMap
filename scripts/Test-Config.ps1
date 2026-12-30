@@ -35,3 +35,6 @@ foreach ($test in @("test_pure.lua", "test_map.lua")) {
     & $lua.Source (Join-Path $tests $test) $scripts $tmp
     if ($LASTEXITCODE -ne 0) { throw "FAIL: $test exited $LASTEXITCODE" }
 }
+# Again with the fallback timer, for when the player's tick can't be hooked.
+& $lua.Source (Join-Path $tests "test_map.lua") $scripts $tmp notick
+if ($LASTEXITCODE -ne 0) { throw "FAIL: test_map.lua notick exited $LASTEXITCODE" }

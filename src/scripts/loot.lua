@@ -1,15 +1,60 @@
 --[[
-  World loot collection (current loaded level only).
+  Finds loot in the loaded level and decides what gets a pin.
 
-  Recipes validated in docs/exploration/loot-identification.md.
-  Large ammo crates ("ammoCrates", a guns subtype) are scanned via BPA_AmmoBox_L_C;
-  empty crates still emit pins, without ammo-count or bot-owner checks.
-  Returns pin descriptors: { kind, world, tag } — appearance applied later by pins.lua.
+  Recipes validated in docs/exploration/loot-identification.md. Three stages,
+  each spread over frames (call again next frame until it returns true):
+    1. Loot.search  two whole-game searches (stashes, items), one per frame,
+                    then sort the items and keep only the loot.
+    2. Loot.check   look at each kept actor: still there, lying in the zone,
+                    not carried, not inside an unopened chest.
+    3. Loot.pinsFor the pins for a filter, straight from the last check.
+  Changing the filter only needs stages 2 and 3.
 ]]
 
 local Util = require("util")
 
 local Loot = {}
+
+--- Time and item limits per frame while sorting and checking loot.
+local FRAME_MS = 1
+local SORT_PER_FRAME = 60
+local CHECK_PER_FRAME = 20
+
+--- Only ask the game about a stash holding an item within this distance (cm).
+local STASH_REACH = 500
+
+--- Item classes that decide the kind on their own. All extend BPA_BaseItem_C.
+--- @type table<string, string>
+local KIND_BY_CLASS = {
+    BP_FirearmItem_C = "guns",
+    BPA_AmmoBox_L_C = "ammoCrates",
+    BPA_Artifact_C = "artifacts",
+}
+
+--- @class TrackedActor
+--- @field actor any
+--- @field class integer|nil class address when it was found
+--- @field kind string loot kind, or "chests"
+
+--- Everything found by the last search that can get a pin, or nil without one.
+--- @type { stashes: TrackedActor[], items: TrackedActor[], at: number }|nil
+local found = nil
+
+--- The search in progress, or nil.
+--- @type table|nil
+local search = nil
+
+--- The check in progress, or nil.
+--- @type table|nil
+local check = nil
+
+--- Pins from the last finished check.
+--- @type table[]
+local pins = {}
+
+--- Cycle kinds with at least one pin in the last finished check.
+--- @type table<string, boolean>
+local present = {}
 
 --- Session memory: stash InstanceId strings seen open.
 --- (OpenedIDs TArray is unsafe to walk on UE4SS 3.0.1.)
@@ -145,58 +190,175 @@ local function itemIsActiveWorld(actor)
     return true
 end
 
---- Scan active stashes and update the session opened-id set from door state.
---- @return table[] list of { actor, body, loc, opened, kind }
-local function collectActiveStashes()
-    local list = {}
-    Util.foreachFound("BPA_Stash_C", function(stash)
-        if not itemIsActiveWorld(stash) then
-            return
-        end
-        local idStr = Util.fstringToLua(stash.InstanceId)
-        local doorOpened = nil
-        pcall(function()
-            local door = stash.StorageDoor
-            if Util.isValidUObject(door) then
-                doorOpened = door:IsOpened()
-            end
-        end)
-        if doorOpened == true then
-            markStashOpened(idStr)
-        end
-        local opened = openedStashIds[idStr] ~= nil or doorOpened == true
-        local body = nil
-        pcall(function()
-            body = stash.StorageBody
-        end)
-        table.insert(list, {
-            actor = stash,
-            body = body,
-            loc = Util.tryActorLocation(stash),
-            opened = opened,
-            kind = Util.tagToString(stash.StashTypeTag),
-        })
-    end)
-    return list
+--- True if ItemTypeTag is under Item.Special.Valuables.
+--- @param tag string
+--- @return boolean
+local function valuableTagOk(tag)
+    return type(tag) == "string" and string.find(tag, "Item.Special.Valuables", 1, true) == 1
 end
 
---- True if actor overlaps an unopened stash (or its StorageBody).
---- Used to suppress content pins until the chest is opened.
---- @param actor any item actor
---- @param stashes table[] from collectActiveStashes
+--- Whether a loot kind is switched on in the config.
+--- @param config table merged config
+--- @param kind string
 --- @return boolean
-local function overlapsUnopenedStash(actor, stashes)
-    for _, stash in ipairs(stashes) do
-        if not stash.opened then
-            local ok, overlaps = pcall(function()
-                return stash.actor:IsOverlappingActor(actor)
-            end)
-            if ok and overlaps == true then
-                return true
+local function enabled(config, kind)
+    local t = config.types[kind]
+    if kind == "ammoCrates" and not config.types.guns.enabled then
+        return false
+    end
+    return t ~= nil and t.enabled == true
+end
+
+--- What a class says about its items.
+--- @param actor any valid item
+--- @return { kind: string|nil, valuable: boolean }
+local function describeClass(actor)
+    local info = { kind = nil, valuable = false }
+    pcall(function()
+        local class = actor:GetClass()
+        local name = class:GetFName():ToString()
+        info.valuable = string.find(name, "Valuable", 1, true) ~= nil
+            and string.find(name, "Artifact_Valuable", 1, true) == nil
+        local mission = string.find(name, "Mission_Artifact", 1, true) ~= nil
+        for _ = 1, 12 do
+            local kind = KIND_BY_CLASS[name]
+            if kind then
+                info.kind = not (mission and kind == "artifacts") and kind or nil
+                return
             end
-            if Util.isValidUObject(stash.body) then
-                ok, overlaps = pcall(function()
-                    return stash.body:IsOverlappingActor(actor)
+            if name == "BPA_BaseItem_C" then
+                return
+            end
+            class = class:GetSuperStruct()
+            if not Util.isValidUObject(class) then
+                return
+            end
+            name = class:GetFName():ToString()
+        end
+    end)
+    return info
+end
+
+--- Keep an item if it's loot.
+--- @param s table search in progress
+--- @param actor any item found by the search
+--- @return nil
+local function sortItem(s, actor)
+    if not Util.isAlive(actor) then
+        return
+    end
+    local class = Util.classAddress(actor)
+    if class == nil then
+        return
+    end
+    local info = s.classes[class]
+    if info == nil then
+        info = describeClass(actor)
+        s.classes[class] = info
+    end
+    if info.kind and enabled(s.config, info.kind) then
+        table.insert(s.items, { actor = actor, class = class, kind = info.kind })
+    end
+    if info.kind == "guns" or info.kind == "ammoCrates" or not enabled(s.config, "valuables") then
+        return
+    end
+    if info.valuable or valuableTagOk(Util.tagToString(actor.ItemTypeTag)) then
+        table.insert(s.items, { actor = actor, class = class, kind = "valuables" })
+    end
+end
+
+--- Find the loot in the level, unless the last search is still kept. Call once
+--- per frame until it returns true.
+--- @param config table merged config
+--- @return boolean done
+function Loot.search(config)
+    if found then
+        return true
+    end
+    if not search then
+        search = { config = config, stashes = {}, items = {}, classes = {}, next = 1 }
+        for _, stash in ipairs(Util.findAll("BPA_Stash_C")) do
+            table.insert(search.stashes, { actor = stash, class = nil, kind = "chests" })
+        end
+        return false
+    end
+    if not search.raw then
+        search.raw = Util.findAll("BPA_BaseItem_C")
+        return false
+    end
+    local more = Util.budget(FRAME_MS, SORT_PER_FRAME)
+    while search.next <= #search.raw and more() do
+        local actor = search.raw[search.next]
+        search.next = search.next + 1 -- first, so a cut-short frame moves on
+        sortItem(search, actor)
+    end
+    if search.next <= #search.raw then
+        return false
+    end
+    found = { stashes = search.stashes, items = search.items, at = Util.nowMs() }
+    search = nil
+    return true
+end
+
+--- Whether a kept actor is still the one that was found.
+--- @param entry TrackedActor
+--- @return boolean
+local function stillThere(entry)
+    if not Util.isAlive(entry.actor) then
+        return false
+    end
+    local class = Util.classAddress(entry.actor)
+    entry.class = entry.class or class
+    return entry.class == class
+end
+
+--- Look at one stash: remember it once opened, pin it while unopened.
+--- @param c table check in progress
+--- @param stash any stash actor
+--- @return nil
+local function checkStash(c, stash)
+    if not itemIsActiveWorld(stash) then
+        return
+    end
+    local id = Util.fstringToLua(stash.InstanceId)
+    local open = false
+    pcall(function()
+        local door = stash.StorageDoor
+        open = Util.isValidUObject(door) and door:IsOpened() == true
+    end)
+    if open then
+        markStashOpened(id)
+    end
+    if open or openedStashIds[id] then
+        return
+    end
+    local body = nil
+    pcall(function()
+        body = stash.StorageBody
+    end)
+    local loc = Util.tryActorLocation(stash)
+    table.insert(c.unopened, { actor = stash, body = body, loc = loc })
+    if loc then
+        table.insert(c.pins, { kind = "chests", world = loc })
+    end
+end
+
+--- Whether an item is inside an unopened stash.
+--- @param c table check in progress
+--- @param actor any item
+--- @param loc { X: number, Y: number, Z: number } its location
+--- @return boolean
+local function insideUnopenedStash(c, actor, loc)
+    for _, stash in ipairs(c.unopened) do
+        local near = true
+        if stash.loc then
+            local x, y, z = loc.X - stash.loc.X, loc.Y - stash.loc.Y, loc.Z - stash.loc.Z
+            near = x * x + y * y + z * z <= STASH_REACH * STASH_REACH
+        end
+        if near then
+            for _, part in ipairs({ stash.actor, stash.body }) do
+                local ok, overlaps = pcall(function()
+                    return Util.isValidUObject(part) and part:IsOverlappingActor(actor)
                 end)
                 if ok and overlaps == true then
                     return true
@@ -207,181 +369,140 @@ local function overlapsUnopenedStash(actor, stashes)
     return false
 end
 
---- True if ItemTypeTag is under Item.Special.Valuables.
---- @param tag string
---- @return boolean
-local function valuableTagOk(tag)
-    return type(tag) == "string" and string.find(tag, "Item.Special.Valuables", 1, true) == 1
-end
-
---- Collect pin descriptors for the requested loot kinds in the loaded world.
---- Supports cycle kinds (chests, guns, valuables, artifacts) and extra subtypes
---- such as ammoCrates (scanned via BPA_AmmoBox_L_C regardless of ammo count).
---- @param activeKinds string[] kind keys to include (e.g. from Visibility.activeTypes)
---- @return table[] pins as { kind: string, world: { X: number, Y: number, Z: number }, tag: string }
-function Loot.collect(activeKinds)
-    local want = {}
-    if type(activeKinds) == "table" then
-        for _, k in ipairs(activeKinds) do
-            want[k] = true
+--- Look at one item and pin it if it's lying in the zone.
+--- @param c table check in progress
+--- @param entry TrackedActor
+--- @return nil
+local function checkItem(c, entry)
+    local actor, kind = entry.actor, entry.kind
+    if not itemIsActiveWorld(actor) or itemIsOwned(actor) then
+        return
+    end
+    local loc = Util.tryActorLocation(actor)
+    if not loc then
+        return
+    end
+    if kind == "artifacts" then
+        if loc.X == 0 and loc.Y == 0 and loc.Z == 0 then
+            return
+        end
+    elseif insideUnopenedStash(c, actor, loc) then
+        return
+    end
+    if kind == "guns" then
+        local bot = nil
+        pcall(function()
+            bot = actor["Bot Owner"] or actor.BotOwner
+        end)
+        if Util.isValidUObject(bot) then
+            return
         end
     end
-
-    local pins = {}
-    local stashes = collectActiveStashes()
-
-    if want.chests then
-        for _, stash in ipairs(stashes) do
-            if not stash.opened and stash.loc then
-                table.insert(pins, {
-                    kind = "chests",
-                    world = stash.loc,
-                    tag = stash.kind ~= "" and stash.kind or "stash",
-                })
-            end
-        end
-    end
-
-    if want.guns then
-        Util.foreachFound("BP_FirearmItem_C", function(gun)
-            if not itemIsActiveWorld(gun) or itemIsOwned(gun) then
-                return
-            end
-            if overlapsUnopenedStash(gun, stashes) then
-                return
-            end
-            local bot = nil
-            pcall(function()
-                bot = gun["Bot Owner"] or gun.BotOwner
-            end)
-            if Util.isValidUObject(bot) then
-                return
-            end
-            local loc = Util.tryActorLocation(gun)
-            if loc then
-                table.insert(pins, {
-                    kind = "guns",
-                    world = loc,
-                    tag = "gun",
-                })
-            end
-        end)
-    end
-
-    if want.ammoCrates then
-        Util.foreachFound("BPA_AmmoBox_L_C", function(crate)
-            if not itemIsActiveWorld(crate) or itemIsOwned(crate) then
-                return
-            end
-            if overlapsUnopenedStash(crate, stashes) then
-                return
-            end
-            local loc = Util.tryActorLocation(crate)
-            if loc then
-                local tag = Util.tagToString(crate.ItemTypeTag)
-                if tag == "" then
-                    tag = Util.shortClassName(crate)
-                end
-                table.insert(pins, {
-                    kind = "ammoCrates",
-                    world = loc,
-                    tag = tag,
-                })
-            end
-        end)
-    end
-
-    if want.valuables then
-        Util.foreachFound("BPA_BaseItem_C", function(actor)
-            local tag = Util.tagToString(actor.ItemTypeTag)
-            local cn = Util.shortClassName(actor)
-            local isValuable = valuableTagOk(tag)
-                or (string.find(cn, "Valuable", 1, true) and not string.find(cn, "Artifact_Valuable", 1, true))
-            if not isValuable then
-                return
-            end
-            if not itemIsActiveWorld(actor) or itemIsOwned(actor) then
-                return
-            end
-            if overlapsUnopenedStash(actor, stashes) then
-                return
-            end
-            local loc = Util.tryActorLocation(actor)
-            if loc then
-                table.insert(pins, {
-                    kind = "valuables",
-                    world = loc,
-                    tag = tag,
-                })
-            end
-        end)
-    end
-
-    if want.artifacts then
-        Util.foreachFound("BPA_Artifact_C", function(art)
-            local cn = Util.shortClassName(art)
-            if string.find(cn, "Mission_Artifact", 1, true) then
-                return
-            end
-            if not itemIsActiveWorld(art) or itemIsOwned(art) then
-                return
-            end
-            local loc = Util.tryActorLocation(art)
-            if not loc or (loc.X == 0 and loc.Y == 0 and loc.Z == 0) then
-                return
-            end
-            table.insert(pins, {
-                kind = "artifacts",
-                world = loc,
-                tag = Util.tagToString(art.ItemTypeTag),
-            })
-        end)
-    end
-
-    return pins
+    table.insert(c.pins, { kind = kind, world = loc })
 end
 
---- Clear session opened-stash memory (call on level / save load / tide finished).
+--- Start over with checking what the search found.
+--- @return nil
+function Loot.beginCheck()
+    check = { stash = 1, item = 1, pins = {}, unopened = {} }
+end
+
+--- Check part of a list. Actors that are gone are dropped from it.
+--- @param list TrackedActor[]
+--- @param cursor "stash"|"item" field of the check that counts through it
+--- @param more fun(): boolean this frame's budget
+--- @param look fun(entry: TrackedActor) called for each one that's still there
+--- @return boolean done
+local function checkList(list, cursor, more, look)
+    while check[cursor] <= #list do
+        if not more() then
+            return false
+        end
+        local i = check[cursor]
+        check[cursor] = i + 1 -- first, so a cut-short frame moves on
+        if stillThere(list[i]) then
+            look(list[i])
+        else
+            list[i] = list[#list]
+            list[#list] = nil
+            check[cursor] = i
+        end
+    end
+    return true
+end
+
+--- Check what the search found. Call once per frame until it returns true.
+--- @param config table merged config
+--- @return boolean done
+function Loot.check(config)
+    if not found or not check then
+        return true
+    end
+    local more = Util.budget(FRAME_MS, CHECK_PER_FRAME)
+    local c = check
+    if not checkList(found.stashes, "stash", more, function(entry) checkStash(c, entry.actor) end) then
+        return false
+    end
+    if not checkList(found.items, "item", more, function(entry) checkItem(c, entry) end) then
+        return false
+    end
+    pins, present = {}, {}
+    for _, pin in ipairs(c.pins) do
+        if enabled(config, pin.kind) then
+            table.insert(pins, pin)
+            present[pin.kind == "ammoCrates" and "guns" or pin.kind] = true
+        end
+    end
+    check = nil
+    return true
+end
+
+--- Pins from the last check for some kinds.
+--- @param kinds string[] from Visibility.activeTypes
+--- @return table[] pins as { kind: string, world: { X: number, Y: number, Z: number } }
+function Loot.pinsFor(kinds)
+    local want, list = {}, {}
+    for _, kind in ipairs(kinds) do
+        want[kind] = true
+    end
+    for _, pin in ipairs(pins) do
+        if want[pin.kind] then
+            table.insert(list, pin)
+        end
+    end
+    return list
+end
+
+--- Cycle kinds in the zone as of the last check. Large ammo crates count as guns.
+--- @return table<string, boolean>
+function Loot.presentKinds()
+    return present
+end
+
+--- Milliseconds since the last finished search, or nil without one.
+--- @return number|nil
+function Loot.age()
+    return found and Util.nowMs() - found.at or nil
+end
+
+--- How many actors the mod holds on to right now (for the debug log).
+--- @return integer
+function Loot.trackedCount()
+    return found and #found.stashes + #found.items or 0
+end
+
+--- Let go of every actor and pin, so the next refresh searches again.
+--- @return nil
+function Loot.forget()
+    found, search, check = nil, nil, nil
+    pins, present = {}, {}
+end
+
+--- Forget everything, opened chests included (level change, tide).
 --- @return nil
 function Loot.resetSession()
+    Loot.forget()
     openedStashIds = {}
-end
-
---- Which config-enabled loot kinds currently have at least one world instance.
---- Runs one collect over all enabled kinds (same cost as a full "all" resync scan).
---- When both guns and ammoCrates are enabled, scans ammoCrates too and maps any
---- ammoCrates pin onto present.guns so the ThumbUp Guns filter stays available
---- even when a zone has crates but zero firearms.
---- @param config table merged config with types + typeOrder
---- @return table<string, boolean> set of cycle kind keys that are present
-function Loot.presentKinds(config)
-    local kinds = {}
-    if type(config) ~= "table" or type(config.typeOrder) ~= "table" then
-        return kinds
-    end
-    for _, key in ipairs(config.typeOrder) do
-        local t = config.types and config.types[key]
-        if t and t.enabled then
-            table.insert(kinds, key)
-        end
-    end
-    local gunsCfg = config.types and config.types.guns
-    local ammoCfg = config.types and config.types.ammoCrates
-    if gunsCfg and gunsCfg.enabled and ammoCfg and ammoCfg.enabled then
-        table.insert(kinds, "ammoCrates")
-    end
-    local present = {}
-    if #kinds == 0 then
-        return present
-    end
-    for _, pin in ipairs(Loot.collect(kinds)) do
-        if pin.kind == "ammoCrates" then
-            present.guns = true
-        elseif pin.kind then
-            present[pin.kind] = true
-        end
-    end
-    return present
 end
 
 return Loot

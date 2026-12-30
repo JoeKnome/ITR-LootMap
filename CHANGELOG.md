@@ -4,6 +4,12 @@ All notable changes to LootMap. Versions follow semver and match `src/scripts/ve
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-30
+
+- Fixed lag spikes when opening the map and when changing the filter.
+- Fixed a likely cause of freezes and crashes while using the map.
+- Fixed memory use growing the longer you play.
+
 ## [2.0.0] - 2026-12-20
 
 - Settings now live in LootMap\config.ini, made on first launch. Updating the mod no longer resets your settings.

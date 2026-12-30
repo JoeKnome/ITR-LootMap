@@ -17,7 +17,7 @@ UE4SS Lua mod for **Into the Radius 1 (v2.7)** that puts colored pins on the han
 
 ## Layout
 
-- `src/scripts/*.lua` — shipped as `LootMap/Scripts/`. Entry point `main.lua`. Keep UE4SS-free logic in pure modules (like `ini.lua` and `config_store.lua`) so it can be tested outside the game.
+- `src/scripts/*.lua` — shipped as `LootMap/Scripts/`. Entry point `main.lua`. Keep UE4SS-free logic in pure modules (like `ini.lua` and `config_store.lua`) so it can be tested outside the game. Hooks only call `map_service.lua`, which runs each refresh one small step per frame on the game thread through `frame.lua` (`docs/design.md` §6).
 - Player config is `config.ini`, written by the mod on first launch (`config_store.lua`, default text from `ConfigStore.renderText`) and never shipped, so updates can't overwrite it. A 1.x `config.lua` is migrated once and renamed to `config.lua.old`. `runtime.lua` (mod-written) remembers the current filter.
 - `dev/config.ini` (debug logs on) is what `Deploy.ps1` copies.
 - `scripts/ModInfo.psd1` holds the mod name for the scripts, `scripts/Common.ps1` their shared helpers.

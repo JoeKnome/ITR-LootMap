@@ -10,7 +10,6 @@
 
 local Util = require("util")
 local Log = require("log")
-local Pins = require("pins")
 
 local FilterLabel = {}
 
@@ -62,6 +61,10 @@ local CATEGORY_LABELS = {
 --- @type any|nil UWidgetComponent from CreateMarker
 local component = nil
 
+--- True while the label is being updated. Still true at the next update when
+--- UE4SS cut the last one short on a dead object, so that one can be dropped.
+local touching = false
+
 --- @type any|nil marker UserWidget (GatePosition / Hint)
 local labelWidget = nil
 
@@ -88,23 +91,10 @@ local function makeName(value)
     return 0
 end
 
---- Stable identity string for a map actor (userdata wrappers are not reliably ==).
---- @param map any BP_Map_CurrentLevel_C
---- @return string|nil GetFullName, or nil when unavailable
-local function mapKey(map)
-    local ok, full = pcall(function()
-        return map:GetFullName()
-    end)
-    if ok and type(full) == "string" and full ~= "" then
-        return full
-    end
-    return nil
-end
-
 --- Hide, destroy, and release references to the current label objects.
 --- @return nil
 local function destroyLabel()
-    if Util.isValidUObject(component) then
+    if Util.isAlive(component) then
         local target = component
         pcall(function()
             target:SetHiddenInGame(true, true)
@@ -211,11 +201,11 @@ end
 
 --- Build the label on map using GatePosition first, then MissionHint.
 --- @param map any BP_Map_CurrentLevel_C
---- @param key string|nil identity key from mapKey(map)
+--- @param key string|nil full name of the map
 --- @return boolean true when component and label widget are ready
 local function ensureLabel(map, key)
-    if Util.isValidUObject(component)
-        and Util.isValidUObject(labelWidget)
+    if Util.isAlive(component)
+        and Util.isAlive(labelWidget)
         and key ~= nil
         and attachedMapKey == key then
         return true
@@ -353,39 +343,33 @@ local function applyAppearance(_config, state)
     return text
 end
 
---- Ensure/update the paper label for the current map and filter (game thread).
+--- Update the paper label for the current map and filter (game thread).
 --- Pose runs before appearance so a later soft Error cannot leave the label unposed.
 --- @param config table merged config (uses config.filterLabel)
 --- @param state { shown: boolean, category: string|nil }|nil runtime visibility
+--- @param map any valid BP_Map_CurrentLevel_C
+--- @param mapName string|nil its full name
 --- @return nil
-function FilterLabel.sync(config, state)
-    local map = Pins.getCurrentMap()
-    if not Util.isValidUObject(map) then
-        FilterLabel.hide()
-        return
+function FilterLabel.sync(config, state, map, mapName)
+    if touching or (attachedMapKey ~= nil and attachedMapKey ~= mapName) then
+        FilterLabel.forget() -- cut short last time, or its map is gone
     end
-    if type(config) ~= "table" or type(config.filterLabel) ~= "table" then
-        Log.debug("filter label: missing filterLabel config")
-        return
-    end
-    if not ensureLabel(map, mapKey(map)) then
-        return
-    end
-    applyPose(config)
-    applyAppearance(config, state)
-    pcall(function()
-        component:SetHiddenInGame(false, true)
-    end)
-end
-
---- Hide the paper label (map closed / no current map).
---- @return nil
-function FilterLabel.hide()
-    if Util.isValidUObject(component) then
+    touching = true
+    if ensureLabel(map, mapName) then
+        applyPose(config)
+        applyAppearance(config, state)
         pcall(function()
-            component:SetHiddenInGame(true, true)
+            component:SetHiddenInGame(false, true)
         end)
     end
+    touching = false
+end
+
+--- Forget the label without touching it: its map is gone.
+--- @return nil
+function FilterLabel.forget()
+    component, labelWidget, attachedMapKey, activeMarkerType = nil, nil, nil, nil
+    failedMapKey, touching = nil, false
 end
 
 return FilterLabel

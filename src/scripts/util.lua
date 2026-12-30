@@ -158,28 +158,58 @@ function Util.readBool(obj, field)
     return nil
 end
 
---- Call fn for each FindAllOf hit, tolerating 0 results and single-userdata returns.
+--- Internal flag of an object that was destroyed but not freed yet.
+local PENDING_KILL = type(EInternalObjectFlags) == "table" and EInternalObjectFlags.PendingKill or 0x20000000
+
+--- Whether a UObject is valid and not destroyed. IsValid alone still says yes
+--- for a destroyed object until the garbage collector removes it, and calling
+--- a function on one ends the whole callback.
+--- @param obj any candidate object
+--- @return boolean
+function Util.isAlive(obj)
+    if not Util.isValidUObject(obj) then
+        return false
+    end
+    local ok, dead = pcall(function()
+        return obj:HasAnyInternalFlags(PENDING_KILL)
+    end)
+    return not (ok and dead == true)
+end
+
+--- Address of an object's class: a cheap key for "same class as before".
+--- @param obj any valid UObject
+--- @return integer|nil
+function Util.classAddress(obj)
+    local ok, address = pcall(function()
+        return obj:GetClass():GetAddress()
+    end)
+    return ok and address or nil
+end
+
+--- Every object of a class (or its children) in memory. Slow: the game looks
+--- through all its objects, about 16 ms. Use at most one per frame.
 --- @param className string UE class short name (e.g. "BPA_Stash_C")
---- @param fn fun(actor: any) callback per valid actor
---- @return nil
-function Util.foreachFound(className, fn)
+--- @return any[]
+function Util.findAll(className)
     local ok, found = pcall(FindAllOf, className)
-    if not ok or found == nil then
-        return
+    if ok and type(found) == "table" then
+        return found
     end
-    if type(found) == "userdata" then
-        if Util.isValidUObject(found) then
-            fn(found)
+    return {}
+end
+
+--- Limit for the work done in one frame.
+--- @param ms number stop once this much time has passed
+--- @param count integer stop after this many items
+--- @return fun(): boolean call before each item; false means wait for the next frame
+function Util.budget(ms, count)
+    local began, used = os.clock(), 0
+    return function()
+        if used >= count or (used > 0 and (os.clock() - began) * 1000 >= ms) then
+            return false
         end
-        return
-    end
-    if type(found) ~= "table" then
-        return
-    end
-    for _, actor in pairs(found) do
-        if Util.isValidUObject(actor) then
-            fn(actor)
-        end
+        used = used + 1
+        return true
     end
 end
 

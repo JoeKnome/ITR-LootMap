@@ -1,5 +1,9 @@
 --[[
-  Create / tint / place / clear loot markers on BP_Map_CurrentLevel_C.
+  Loot pins on the local map (BP_Map_CurrentLevel_C).
+
+  Pins are pooled: each refresh moves and recolors the ones that exist, makes
+  more only when there aren't enough, and hides the rest. The pool belongs to
+  one map actor, which owns the widgets.
 
   Placement MUST use UpdateMarker (level-relative). Direct RelativeLocation writes
   produce oversized / shelf-like pins — do not revive that approach.
@@ -13,220 +17,219 @@ local Pins = {}
 --- EMapMarker.MissionStart — solid ring (gallery pick).
 local MARKER_MISSION_START = 10
 
---- Widget components created by this mod; cleared/hidden on resync.
---- @type any[]
-local applied = {}
+--- Limits per frame. Making a pin costs far more than moving one.
+local FRAME_MS = 1
+local MOVES_PER_FRAME = 25
+local MAKES_PER_FRAME = 4
 
---- Find the first BP_Map_CurrentLevel_C instance (handheld local map).
---- @return any|nil map actor
-local function getCurrentMap()
-    local best = nil
-    Util.foreachFound("BP_Map_CurrentLevel_C", function(map)
-        if not best then
-            best = map
-        end
-    end)
-    return best
-end
+--- @class PinSlot
+--- @field widget any|nil UWidgetComponent, nil when it has to be made
+--- @field shown boolean
+--- @field kind string|nil loot kind it's colored for
+
+--- @type PinSlot[]
+local pool = {}
+
+--- Name of the map the pool belongs to.
+--- @type string|nil
+local poolMap = nil
+
+--- The drawing in progress, or nil.
+--- @type table|nil
+local draw = nil
+
+--- Slot being worked on. Still set at the next step when UE4SS cut the last
+--- one short on a dead widget, so that widget can be dropped untouched.
+--- @type PinSlot|nil
+local busySlot = nil
+
+--- Pins made since the last level change (for the debug log).
+local made = 0
+
+--- Pins that turned out to be gone (for the debug log).
+local lost = 0
 
 --- Convert world location to level-relative coords for UpdateMarker.
---- @param map any BP_Map_CurrentLevel_C
+--- @param center { X: number, Y: number, Z: number } the map's level center
 --- @param world { X: number, Y: number, Z: number } world location
 --- @return { X: number, Y: number, Z: number } level-relative vector
-local function toLevelRelative(map, world)
-    local c = Util.vec3(map.levelCenterLocation)
-    return {
-        X = world.X - c.X,
-        Y = world.Y - c.Y,
-        Z = world.Z - c.Z,
-    }
+local function toLevelRelative(center, world)
+    return { X = world.X - center.X, Y = world.Y - center.Y, Z = world.Z - center.Z }
 end
 
---- Apply LinearColor tint to the marker widget image (img or Icon).
+--- Apply a color to the marker's image (img or Icon).
 --- @param widget any UWidgetComponent from CreateMarker
---- @param color { R: number, G: number, B: number, A: number }|nil linear tint
---- @return any|nil userWidget
---- @return any|nil img
+--- @param color { R: number, G: number, B: number, A: number } linear tint
+--- @return nil
 local function tintWidget(widget, color)
-    local ok, userWidget = pcall(function()
-        return widget:GetUserWidgetObject()
-    end)
-    if not (ok and Util.isValidUObject(userWidget)) then
-        return nil, nil
-    end
-    local img = userWidget.img
-    if not Util.isValidUObject(img) then
-        img = userWidget.Icon
-    end
-    if Util.isValidUObject(img) and color then
-        pcall(function()
+    pcall(function()
+        local userWidget = widget:GetUserWidgetObject()
+        if not Util.isValidUObject(userWidget) then
+            return
+        end
+        local img = userWidget.img
+        if not Util.isValidUObject(img) then
+            img = userWidget.Icon
+        end
+        if Util.isValidUObject(img) then
             img:SetColorAndOpacity(color)
-        end)
-    end
-    return userWidget, img
+        end
+    end)
 end
 
---- Create a marker widget on the map via CreateMarker.
---- @param map any BP_Map_Level / CurrentLevel
---- @param markerType integer EMapMarker value
---- @return any|nil WidgetComponent
-local function createMarkerOnMap(map, markerType)
+--- Make a marker widget on the map.
+--- @param map any BP_Map_CurrentLevel_C
+--- @return any|nil UWidgetComponent
+local function makeWidget(map)
     local out = {}
     local ok = pcall(function()
-        map:CreateMarker(markerType, out)
+        map:CreateMarker(MARKER_MISSION_START, out)
     end)
     if ok and Util.isValidUObject(out.WidgetComponent) then
+        made = made + 1
         return out.WidgetComponent
     end
     return nil
 end
 
---- Force a marker widget visible in-game.
---- @param widget any UWidgetComponent
+--- Drop the widget a cut-short step was working on.
 --- @return nil
-local function forceShow(widget)
-    pcall(function()
-        widget:SetHiddenInGame(false, true)
-    end)
+local function dropBusy()
+    if busySlot then
+        busySlot.widget, busySlot.shown, busySlot.kind = nil, false, nil
+        busySlot = nil
+        lost = lost + 1
+    end
 end
 
---- Force a marker widget hidden in-game (does not destroy the component).
---- Re-checks validity immediately before the call. A dead component can still
---- report IsValid and then hard-abort the caller; Pins.clear arms a continuation
---- so that case does not skip every widget after this one.
---- @param widget any UWidgetComponent
+--- Whether a slot's widget can be used. A widget that's gone is dropped.
+--- @param slot PinSlot
+--- @return boolean
+local function usable(slot)
+    if slot.widget == nil then
+        return false
+    end
+    if Util.isAlive(slot.widget) then
+        return true
+    end
+    slot.widget, slot.shown, slot.kind = nil, false, nil
+    lost = lost + 1
+    return false
+end
+
+--- Hide a slot's pin.
+--- @param slot PinSlot
 --- @return nil
-local function forceHide(widget)
+local function hide(slot)
+    if not slot.shown or not usable(slot) then
+        return
+    end
+    slot.shown = false
+    busySlot = slot
     pcall(function()
-        if Util.isValidUObject(widget) then
-            widget:SetHiddenInGame(true, true)
+        slot.widget:SetHiddenInGame(true, true)
+    end)
+    busySlot = nil
+end
+
+--- Put a slot's pin on the map, making its widget if needed.
+--- @param slot PinSlot
+--- @param pin table from Loot.pinsFor
+--- @return nil
+local function show(slot, pin)
+    if not usable(slot) then
+        slot.widget = makeWidget(draw.map)
+        if not slot.widget then
+            return
         end
+    end
+    busySlot = slot
+    -- Always show and place it, because the game hides markers when the map opens.
+    slot.shown = true
+    pcall(function()
+        slot.widget:SetHiddenInGame(false, true)
     end)
+    pcall(function()
+        draw.map:UpdateMarker(slot.widget, MARKER_MISSION_START, toLevelRelative(draw.center, pin.world), draw.scale)
+    end)
+    if slot.kind ~= pin.kind then
+        tintWidget(slot.widget, Colors.tintFromRgb255(draw.types[pin.kind].color))
+        slot.kind = pin.kind
+    end
+    busySlot = nil
 end
 
---- Create, place (UpdateMarker), tint, and track one loot pin.
---- @param map any BP_Map_CurrentLevel_C
---- @param world { X: number, Y: number, Z: number } world location
---- @param rgb { R: number, G: number, B: number } authoring RGB 0–255
---- @param scale number UpdateMarker ScaleMultiplier
---- @return boolean true if placed
-local function placeOne(map, world, rgb, scale)
-    local relative = toLevelRelative(map, world)
-    local widget = createMarkerOnMap(map, MARKER_MISSION_START)
-    if not widget then
-        return false
+--- Start drawing a list of pins, replacing what's on the map.
+--- @param map any valid BP_Map_CurrentLevel_C
+--- @param mapName string|nil its full name
+--- @param config table merged config (pinScale, types[].color)
+--- @param list table[] from Loot.pinsFor
+--- @return nil
+function Pins.begin(map, mapName, config, list)
+    if mapName ~= poolMap then
+        Pins.forget()
+        poolMap = mapName
     end
-    forceShow(widget)
-    local ok = pcall(function()
-        map:UpdateMarker(widget, MARKER_MISSION_START, relative, scale)
-    end)
-    if not ok then
-        forceHide(widget)
-        return false
+    draw = {
+        map = map,
+        center = Util.vec3(map.levelCenterLocation),
+        types = config.types,
+        scale = tonumber(config.pinScale) or 0.4,
+        list = list,
+        next = 1,
+    }
+end
+
+--- Do one frame's share of the drawing. Call until it returns true.
+--- @return boolean done
+function Pins.step()
+    dropBusy()
+    if not draw then
+        return true
     end
-    tintWidget(widget, Colors.tintFromRgb255(rgb))
-    table.insert(applied, widget)
+    local moreMoves = Util.budget(FRAME_MS, MOVES_PER_FRAME)
+    local makes = 0
+    local last = math.max(#draw.list, #pool)
+    while draw.next <= last do
+        local i = draw.next
+        local pin, slot = draw.list[i], pool[i]
+        if pin and not (slot and slot.widget) then
+            if makes >= MAKES_PER_FRAME then
+                return false
+            end
+            makes = makes + 1
+        end
+        if not moreMoves() then
+            return false
+        end
+        draw.next = i + 1 -- first, so a cut-short frame moves on
+        if pin then
+            if not slot then
+                slot = { widget = nil, shown = false, kind = nil }
+                pool[i] = slot
+            end
+            show(slot, pin)
+        else
+            hide(slot)
+        end
+    end
+    draw = nil
     return true
 end
 
---- Hide all tracked loot pins and forget them.
---- The tracked list is dropped before any SetHiddenInGame. UE4SS can report a
---- destroyed marker component as IsValid, then hard-abort the game-thread
---- callback on the member call — pcall does not contain that error. Forgetting
---- the list first stops a later resync from calling the same dead widget again.
---- One deferred continuation is armed before the hides so widgets the aborted
---- loop never reached still get hidden. ExecuteWithDelay must run that
---- continuation on a later turn, not inline.
+--- Forget every pin without touching it: its map is gone.
 --- @return nil
-function Pins.clear()
-    local widgets = applied
-    applied = {}
-    if #widgets == 0 then
-        return
-    end
-
-    local nextIndex = 1
-    local armed = false
-    local running = false
-
-    --- Forward declaration so resumeHide can call the loop defined below.
-    --- @type fun(): nil
-    local hideRest
-
-    --- Resume hideRest after SetHiddenInGame hard-aborts the sync loop.
-    --- Clears `running` so a previous attempt that died mid-call cannot block it.
-    --- @return nil
-    local function resumeHide()
-        armed = false
-        running = false
-        hideRest()
-    end
-
-    --- Queue resumeHide. Failures leave the sync loop able to arm again.
-    --- @return boolean true when the deferred call was queued
-    local function scheduleResume()
-        if type(ExecuteWithDelay) ~= "function" then
-            return false
-        end
-        local ok = pcall(function()
-            ExecuteWithDelay(0, resumeHide)
-        end)
-        return ok
-    end
-
-    --- Hide the remaining snapshot synchronously. Arms resumeHide before the
-    --- first call that still has widgets after it.
-    --- @return nil
-    function hideRest()
-        if running then
-            return
-        end
-        running = true
-        while nextIndex <= #widgets do
-            local widget = widgets[nextIndex]
-            nextIndex = nextIndex + 1
-            if nextIndex <= #widgets and not armed and scheduleResume() then
-                armed = true
-            end
-            if Util.isValidUObject(widget) then
-                forceHide(widget)
-            end
-        end
-        running = false
-    end
-
-    hideRest()
+function Pins.forget()
+    pool, poolMap, draw, busySlot = {}, nil, nil, nil
+    made, lost = 0, 0
 end
 
---- Clear existing loot pins and place pinList on the current local map.
---- @param config table merged config (pinScale, types[].color)
---- @param pinList table[] from Loot.collect
---- @return integer placed count
---- @return string|nil skipReason when zero pins due to missing map
-function Pins.apply(config, pinList)
-    Pins.clear()
-    local map = getCurrentMap()
-    if not Util.isValidUObject(map) then
-        return 0, "no-current-map"
-    end
-
-    local scale = tonumber(config.pinScale) or 0.4
-    local placed = 0
-    for _, pin in ipairs(pinList) do
-        local typeCfg = config.types[pin.kind]
-        if typeCfg and pin.world then
-            if placeOne(map, pin.world, typeCfg.color, scale) then
-                placed = placed + 1
-            end
-        end
-    end
-    return placed, nil
-end
-
---- Public accessor for the current local map actor.
---- @return any|nil BP_Map_CurrentLevel_C
-function Pins.getCurrentMap()
-    return getCurrentMap()
+--- Pool numbers for the debug log.
+--- @return integer size pins in the pool
+--- @return integer made pins made since the last level change
+--- @return integer lost pins that turned out to be gone
+function Pins.stats()
+    return #pool, made, lost
 end
 
 return Pins

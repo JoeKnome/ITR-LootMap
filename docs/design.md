@@ -177,7 +177,28 @@ Pin population and refresh must be as **snappy and light** as possible:
 - Prefer short deferred work over long synchronous scans on the game thread when needed  
 - Do not irritate or nauseate the player with frame hitches during VR motion  
 
-A short delayed resync after map open / map events / ThumbUp is the baseline pattern.
+**Refresh model (v2.0.1).** A hook only notes what happened. The refresh then runs as one job in small steps, one per frame, on the game thread (`frame.lua`, driven by the player's `ReceiveTick`; order of steps in `map_service.lua`).
+
+- **Threading:** no game object is touched in an `ExecuteWithDelay` callback. On UE4SS 3.0.1 those run on a second thread that shares the Lua state with the game thread without a lock (read in the 3.0.1 source). 2.0.0 ran a loot scan there on every B press. If the player tick can't be hooked, a timer that hops to the game thread drives the steps instead.
+- **Searches:** a refresh does two whole-game searches (stashes and `BPA_BaseItem_C`, the parent of every loot item), one per frame. 2.0.0 did 8 per map open and 13 per B press. A burst of map events shares one search (2 s), and B presses reuse it for 15 s; found actors are still checked on every refresh.
+- **Frame budget:** about 1 ms per step besides the searches, at most 60 items sorted, 20 checked, 25 pins moved or 4 pins made per frame. A single search can't be split and costs about 16 ms (measured in Smooth Grab Interactions).
+- **Pins are pooled** per map actor: moved and recolored, made only when there aren't enough. 2.0.0 made new pins on every refresh and only hid the old ones.
+- **Stale data:** found actors are released when the map closes, and everything is forgotten untouched on a level change. Objects are checked for `PendingKill` before use, since `IsValid` still says yes for a destroyed object until it is garbage collected.
+- **Cut-short callbacks:** UE4SS ends a callback when a call hits a dead object, and `pcall` can't stop it. Every loop moves on before it touches an object, so the next frame continues after the bad one, and the pin that caused it is dropped.
+
+With `debugLogs` on, every refresh logs one `TIMING refresh` line with its longest frame per step, tracked actors and pool size.
+
+**What the game does** (Blueprint bytecode of `BP_HandheldMap` and `BP_Map_Level`, 2026-12-30; output in `_scratch\lootmap-bp` on Joey's PC):
+
+- Held means open. `OnGrip` opens the map and calls `OnMapEvent`, its only caller; `OnGripRelease` closes it. `Inspect` is empty on the map and nothing calls it.
+- `OnMapEvent` calls `SelectTab`, then `mapCurrent:UpdateMap()`, whose `HideMarkers` hides every widget on the page, ours too. Nothing is destroyed. Closing hides the whole page, so the mod hides nothing itself.
+- The tab buttons only fire `SelectTab`, for all four tabs. `mapCurrent:IsActorTickEnabled()` is true only while the local tab is open.
+- Zones stream into one world: `LoadMap` hooks run for the menu and the hub, not between zones, and the map keeps its pins from zone to zone. `PRGameMode:OnLevelLoaded` (native) runs on every zone load.
+- `UpdateMap` also runs on mission events and custom map marks while the page is open, which hides the pins until the next refresh. Not handled (same in 2.0.0).
+
+**Run 1 (first 2.0.1 build, 2026-12-30):** Joey saw no hitches or bugs over several zones. Log: 23 refreshes, no errors, no crash, 55 pins made at most, 0 lost. Longest frame per step 2 ms, except a search: 20 ms, up to 32 ms. But the player tick was never hooked (the timer drove everything) and open and close were never seen (`Inspect`). B wasn't tested. The next build hooks `OnMapEvent`, `OnGripRelease` and `OnLevelLoaded`, and tries the tick again when the map is opened.
+
+**Run 2 (second build, 2026-12-30):** Joey saw no hitches and correct pins and filters over several zones, the base and two save loads. Log: tick hooked at startup, 11 opens and 11 closes seen, 60 B presses all in the right order (1 needed a new search), no errors, 0 pins lost. Longest frame per step 2 ms, except the searches on open: 20 to 27 ms. Joey then tested every tab and back to the local map: works. A crash report from when the game closed is an old one that this game has with UE4SS, from before any of these mods (Joey).
 
 ### Platform constraints
 

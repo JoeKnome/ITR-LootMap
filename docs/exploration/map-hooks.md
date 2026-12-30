@@ -24,6 +24,8 @@ So create/place contract is fine; **lifecycle** is missing. Need hooks that fire
 
 ## Types dump leads (`BP_HandheldMap_C`)
 
+> Guesses from the type dump. The real behavior, read from the Blueprint bytecode on 2026-12-30, is in `docs/design.md` §6: `Inspect` is never called on the map, `OnMapEvent` runs on open, `OnGripRelease` on close.
+
 | Function | Likely meaning |
 | --- | --- |
 | `Inspect(On)` | Open/close / inspect pose for the map item |
