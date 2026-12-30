@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/**/*.lua"
-  - "scripts/**/*.lua"
+  - "tests/**/*.lua"
 ---
 
 # Lua standards
@@ -29,4 +29,4 @@ function ConfigStore.parseColor(value)
 - Bump `src/scripts/version.lua` on every shippable edit.
 - Console output goes through `Log.debug` (or `Log.always` for the load line, config warnings and hard errors only).
 - Never `require` type dumps or `ue4ss-shared` stubs.
-- Put logic that doesn't touch UE4SS in a pure module and cover it in `scripts/Test-Config.ps1` (or a sibling test script).
+- Put logic that doesn't touch UE4SS in a pure module and cover it in `tests/test_pure.lua` (run by `scripts/Test-Config.ps1`); UE4SS-facing modules get a case in `tests/test_map.lua`.

@@ -32,6 +32,7 @@
     "ExecuteInGameThread",
     "ExecuteAsync",
     "ExecuteWithDelay",
+    "IterateGameDirectories",
     "ModRef",
     "UEHelpers"
   ]

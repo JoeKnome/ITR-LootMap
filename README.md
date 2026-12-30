@@ -9,10 +9,10 @@ Download: [Nexus Mods](https://www.nexusmods.com/intotheradiusvr/mods/614) or [G
 ## Quick start (developers)
 
 ```powershell
-.\scripts\Setup-DevEnvironment.ps1   # IntelliSense stubs (gitignored)
-.\scripts\Test-Config.ps1            # config tests (needs lua on PATH)
-.\scripts\Deploy-LootMap.ps1         # push to the game
-.\scripts\Package-LootMap.ps1        # build dist\LootMap-<ver>.zip
+.\scripts\Setup-DevEnvironment.ps1   # link shared type dumps and stubs (gitignored)
+.\scripts\Test-Config.ps1            # all tests (needs lua on PATH)
+.\scripts\Deploy.ps1                 # push to the game
+.\scripts\Package.ps1                # build dist\LootMap-<ver>.zip
 ```
 
 Full setup: [`docs/dev-setup.md`](docs/dev-setup.md). Agent instructions: [`CLAUDE.md`](CLAUDE.md). Keep `types/` (game dumps) and `ue4ss-shared/` local; they are not committed and are never part of the mod zip.

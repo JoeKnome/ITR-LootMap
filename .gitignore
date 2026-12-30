@@ -1,21 +1,23 @@
-# Game Lua type dumps (UE4SS "Generate Lua Types") — IntelliSense only
-/types/
-
-# UE4SS API stubs (Types.lua, UEHelpers) — IntelliSense only; never ship in the mod
-/ue4ss-shared/
+# Shared UE4SS dumps and API stubs (junctions to ..\_shared) — IntelliSense only
+/types
+/ue4ss-shared
 
 # Machine-local game paths for deploy
 /local.paths.psd1
 
-# Nexus / Vortex release zips
+# Release zips
 /dist/
 
-# Git worktrees (isolated feature checkouts)
+# Git worktrees
 .worktrees/
 
-# Superpowers artifacts (not shipped)
-.superpowers/
-superpowers/
+# Claude Code personal / local state (project .claude/ settings, rules and skills ARE committed)
+/CLAUDE.local.md
+/.claude/settings.local.json
+/.claude/worktrees/
+
+# Superpowers working files (specs and plans in docs/superpowers ARE committed)
+/.superpowers/
 
 # Editor / OS noise
 .DS_Store

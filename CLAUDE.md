@@ -10,18 +10,18 @@ UE4SS Lua mod for **Into the Radius 1 (v2.7)** that puts colored pins on the han
 
 ## Commands (PowerShell, from repo root)
 
-- `.\scripts\Test-Config.ps1` — unit tests for `ini.lua` and `config_store.lua` (skips if `lua` isn't found)
-- `.\scripts\Test-AmmoCrateFilter.ps1`, `Test-FilterLabelFormat.ps1`, `Test-PinClearResilience.ps1` — shape and logic tests
-- `.\scripts\Deploy-LootMap.ps1` — copy `src/` and `dev/config.ini` into the game's `LuaMods\LootMap`; `-FreshConfig` tests the first-launch path
-- `.\scripts\Package-LootMap.ps1` — build `dist\LootMap-<version>.zip`
-- `.\scripts\Setup-DevEnvironment.ps1` — refresh the UE4SS IntelliSense stubs
+- `.\scripts\Test-Config.ps1` — unit tests for the modules that don't touch UE4SS, plus a smoke test of the whole mod against a fake UE4SS (`tests/*.lua`; skips if `lua` isn't on PATH). Same tests anywhere: `lua tests/test_pure.lua src/scripts <tmpdir>` and `lua tests/test_map.lua src/scripts <tmpdir>`.
+- `.\scripts\Deploy.ps1` — copy `src/` and `dev/config.ini` into the game's `LuaMods\LootMap`; `-FreshConfig` tests the first-launch path
+- `.\scripts\Package.ps1` — build `dist\LootMap-<version>.zip`
+- `.\scripts\Setup-DevEnvironment.ps1` — link shared type dumps and stubs, create `local.paths.psd1`
 
 ## Layout
 
 - `src/scripts/*.lua` — shipped as `LootMap/Scripts/`. Entry point `main.lua`. Keep UE4SS-free logic in pure modules (like `ini.lua` and `config_store.lua`) so it can be tested outside the game.
 - Player config is `config.ini`, written by the mod on first launch (`config_store.lua`, default text from `ConfigStore.renderText`) and never shipped, so updates can't overwrite it. A 1.x `config.lua` is migrated once and renamed to `config.lua.old`. `runtime.lua` (mod-written) remembers the current filter.
-- `dev/config.ini` (debug logs on) is what `Deploy-LootMap.ps1` copies.
-- `types/` — UE4SS Lua type dumps of the game (gitignored). Search here before guessing any class, field or function. `IntoTheRadius.lua` holds the native classes.
+- `dev/config.ini` (debug logs on) is what `Deploy.ps1` copies.
+- `scripts/ModInfo.psd1` holds the mod name for the scripts, `scripts/Common.ps1` their shared helpers.
+- `types/` — UE4SS Lua type dumps of the game (junction to `..\_shared\types`, gitignored). Search here before guessing any class, field or function. `IntoTheRadius.lua` holds the native classes.
 - `ue4ss-shared/` — UE4SS API stubs for IntelliSense only.
 
 ## Hard rules
@@ -39,12 +39,19 @@ UE4SS Lua mod for **Into the Radius 1 (v2.7)** that puts colored pins on the han
 - Wrap every UObject access in `pcall`; a bad access can hard-error the whole mod.
 - Strings: use `:ToString()` on `FString`/`FName`; `tostring()` gives `"FString: 0x..."`.
 - Some hooks crash the game (`RecordStashOpen`, `FireOnStashOpened`). Add one hook at a time and test before stacking more.
+- `ExecuteWithDelay` callbacks run on UE4SS's own thread, not the game thread, and can run many seconds late (Fine Detail View saw about 20 s). Don't touch UObjects in one; hop to the game thread first with `ExecuteWithDelay(ms, function() ExecuteInGameThread(...) end)`, or do the work inside the game's own hooks.
+- From Fine Detail View: a failed UFunction call ends the whole Lua callback even inside `pcall`; UFunction calls must get every parameter, out params included; struct parameters can't be passed as userdata read from a property (pass a Lua table); never call `ExecuteInGameThread` inside an `ExecuteInGameThread` callback (crash).
+- From Smooth Grab Interactions: a null UObject field (an empty object reference) comes back as a userdata. Any method call or property read on it dereferences null and hard-crashes the game; `pcall` doesn't help. Check `Util.isValidUObject` before touching any object you didn't just get from a hook's own context.
+- From Smooth Grab Interactions: whole-game searches (`FindAllOf`, `FindFirstOf`) cost about 16 ms each on the game thread. Cache what you find and reuse it while it's valid.
+- From Smooth Grab Interactions: don't call UFunctions that return big structs with maps or splines (`UPlayerHandsConfig:GetHandsPoseForObject` hard-crashed the game with no crash report). Blueprint logic can be read: extract with repak, then `UAssetGUI tojson <asset> <out> VER_UE4_27`.
+- From Longer Oil Spray: a Blueprint calling a native function with an out bool can make a native hook's callback never run (`push_boolproperty ... nullptr`).
 
 ## Verifying changes
 
-Claude can run the tests, deploy and read logs, but only the user can play the game (VR). For any behavior change: run tests, deploy, then ask the user to do a specific in-game check and report back, or read `UE4SS.log` afterwards (path: `LuaMods\..\UE4SS.log`). The `in-game-check` skill has the steps. Don't call a game-facing change done until it has been checked in game.
+Claude can run the tests, deploy and read logs, but only the user can play the game (VR). Joey often works from a phone: batch every in-game check into one list for when they're back at the VR PC, and keep everything else moving. For any behavior change: run tests, deploy, then ask the user to do a specific in-game check and report back, or read `UE4SS.log` afterwards (path: `LuaMods\..\UE4SS.log`). The `in-game-check` skill has the steps. Don't call a game-facing change done until it has been checked in game.
 
 ## Workflow
 
 - New features: use the Superpowers flow (brainstorm, then a spec in `docs/superpowers/specs/`, a plan in `docs/superpowers/plans/`, then execute). Small fixes can skip it.
+- Branches: commit to a working branch, never open a GitHub pull request. Merge to `main` locally only after the in-game check passes and Joey approves in chat (`.claude/rules/git-workflow.md`).
 - Releases: use the `release` skill.

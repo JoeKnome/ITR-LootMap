@@ -10,8 +10,8 @@ Confirm the version number with the user before changing anything. Each step tha
 
 ## Preflight
 
-1. On `main`, working tree clean, up to date with `origin/main`.
-2. All `scripts\Test-*.ps1` pass.
+1. On `main`, working tree clean, up to date with `origin/main`. The feature branch has been squash merged locally after Joey's approval in chat (no GitHub pull requests; see `.claude/rules/git-workflow.md`).
+2. `scripts\Test-Config.ps1` passes.
 3. The change has passed an in-game check (`in-game-check` skill) since the last release.
 
 ## Steps
@@ -19,7 +19,7 @@ Confirm the version number with the user before changing anything. Each step tha
 1. Bump `src/scripts/version.lua` (semver: patch for fixes, minor for features or config keys, major for breaking config changes).
 2. In `CHANGELOG.md`, move `[Unreleased]` items under `## [X.Y.Z] - YYYY-MM-DD`.
 3. If the player-facing text changed, update `packaging/README.md` and `docs/nexus-description.txt` (Nexus BBCode; title "LootMap"). In player text the filter input is the **B button** (the same button as safety/fire select on guns), never ThumbUp. Player-facing text, changelog entries included, follows the "Writing for end users" rule in the global `~/.claude/CLAUDE.md`: features and settings, no implementation detail or stipulations.
-4. Run `scripts\Package-LootMap.ps1`. It fails if the zip would ship a `config.ini` or `config.lua` (the mod creates `config.ini` on first load; shipping one would overwrite player settings on update).
+4. Run `scripts\Package.ps1`. It fails if the zip would ship a `config.ini` or `config.lua` (the mod creates `config.ini` on first load; shipping one would overwrite player settings on update).
 5. Commit `Release vX.Y.Z` and tag `vX.Y.Z`. Ask before pushing; then `git push origin main --tags`.
 6. Create the GitHub release (ask first): `gh release create vX.Y.Z --title "LootMap X.Y.Z" --notes "<changelog section>"`. The `release` workflow attaches the zip, uploads it to Nexus as a new version of file 8652534 (archiving the previous version and setting the page version), and posts the notes as the Nexus changelog, one entry per line with the `- ` bullets stripped.
    Never re-run a release run whose Nexus upload step already logged "Mod file version created": it would upload the version twice. Fix the changelog by hand on Nexus instead (Manage > Documentation > Add changelog).
