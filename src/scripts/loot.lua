@@ -306,6 +306,9 @@ function Loot.search(config, world)
     if search.next <= #search.raw then
         return false
     end
+    if not require("search_check").step(ActorSearch.find, world) then -- test build only
+        return false
+    end
     found = { stashes = search.stashes, items = search.items, at = Util.nowMs() }
     search = nil
     return true
@@ -505,6 +508,7 @@ end
 --- Let go of every actor and pin, so the next refresh searches again.
 --- @return nil
 function Loot.forget()
+    require("search_check").reset() -- test build only
     found, search, check = nil, nil, nil
     pins, present = {}, {}
 end

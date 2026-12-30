@@ -17,6 +17,7 @@
 
 local Util = require("util")
 local Log = require("log")
+local SearchCheck = require("search_check") -- test build only
 
 local ActorSearch = {}
 
@@ -82,6 +83,10 @@ function ActorSearch.attach()
     if status ~= "unhooked" then
         return
     end
+    if SearchCheck.crashed() then
+        status = "off"
+        return
+    end
     local ok, err = pcall(RegisterHook, FUNCTION, before, after)
     status = ok and "untested" or "off"
     Log.debug("fast search: %s", ok and "hooked" or tostring(err))
@@ -99,8 +104,10 @@ local function ask(world, classPath)
     local c = { class = class:GetAddress(), emptied = false }
     call = c
     status = "off" -- stays off if the call below never returns
-    pcall(function()
-        statics:GetAllActorsOfClass(world, class, outTable)
+    SearchCheck.guard(classPath, function()
+        pcall(function()
+            statics:GetAllActorsOfClass(world, class, outTable)
+        end)
     end)
     call = nil
     if c.emptied then
@@ -148,6 +155,7 @@ function ActorSearch.find(world, className)
     if status == "ready" and path then
         local actors = ask(world, path)
         if actors then
+            SearchCheck.keep(className, actors)
             return actors, false
         end
     end
