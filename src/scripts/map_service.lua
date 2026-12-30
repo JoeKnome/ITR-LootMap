@@ -135,8 +135,8 @@ local PHASES = {
         return "search"
     end,
 
-    search = function(_)
-        if Loot.search(config) then
+    search = function(r)
+        if Loot.search(config, r.map) then
             Loot.beginCheck()
             return "check"
         end

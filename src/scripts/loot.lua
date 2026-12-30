@@ -3,7 +3,7 @@
 
   Recipes validated in docs/exploration/loot-identification.md. Three stages,
   each spread over frames (call again next frame until it returns true):
-    1. Loot.search  two whole-game searches (stashes, items), one per frame,
+    1. Loot.search  two searches (stashes, items; actor_search.lua), one per frame,
                     then sort the items and keep only the loot.
     2. Loot.check   look at each kept actor: still there, lying in the zone,
                     not carried, not inside an unopened chest.
@@ -12,6 +12,7 @@
 ]]
 
 local Util = require("util")
+local ActorSearch = require("actor_search")
 
 local Loot = {}
 
@@ -20,7 +21,7 @@ local FRAME_MS = 1
 local SORT_PER_FRAME = 60
 local CHECK_PER_FRAME = 20
 
---- Frames between the two searches, so the frames they may drop aren't in a row.
+--- Frames to wait after a slow search, so the frames two may drop aren't in a row.
 local SEARCH_GAP = 8
 
 --- Only ask the game about a stash holding an item within this distance (cm).
@@ -273,14 +274,17 @@ end
 --- Find the loot in the level, unless the last search is still kept. Call once
 --- per frame until it returns true.
 --- @param config table merged config
+--- @param world any an actor in the zone, such as the map
 --- @return boolean done
-function Loot.search(config)
+function Loot.search(config, world)
     if found then
         return true
     end
     if not search then
-        search = { config = config, stashes = {}, items = {}, classes = {}, next = 1, gap = SEARCH_GAP }
-        for _, stash in ipairs(Util.findAll("BPA_Stash_C")) do
+        search = { config = config, stashes = {}, items = {}, classes = {}, next = 1, gap = 0 }
+        local stashes, slow = ActorSearch.find(world, "BPA_Stash_C")
+        search.gap = slow and SEARCH_GAP or 0
+        for _, stash in ipairs(stashes) do
             table.insert(search.stashes, { actor = stash, class = nil, kind = "chests" })
         end
         return false
@@ -290,7 +294,7 @@ function Loot.search(config)
             search.gap = search.gap - 1
             return false
         end
-        search.raw = Util.findAll("BPA_BaseItem_C")
+        search.raw = ActorSearch.find(world, "BPA_BaseItem_C")
         return false
     end
     local more = Util.budget(FRAME_MS, SORT_PER_FRAME)
