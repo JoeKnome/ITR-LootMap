@@ -56,14 +56,19 @@ local searches, searchesInFrame = 0, 0
 --- Registered hook callbacks by UFunction path.
 --- @type table<string, function>
 local hooks = {}
+--- Blueprint classes in memory, by path.
+--- @type table<string, boolean>
+local inMemory = {}
+--- How often a timer was used.
+local timers = 0
 --- Callbacks waiting in ExecuteWithDelay, with their due time.
 --- @type { at: number, fn: function }[]
 local delayed = {}
 --- Callbacks waiting in ExecuteInGameThread.
 --- @type function[]
 local gameThread = {}
---- Post-hooks for level loads and actor spawns.
-local afterLoadMap, afterBeginPlay
+--- Post-hook for level loads.
+local afterLoadMap
 
 function FindAllOf(name)
   assert(not onTimerThread, "whole-game search on the timer thread")
@@ -71,21 +76,25 @@ function FindAllOf(name)
   assert(searchesInFrame == 1, "at most one whole-game search per frame")
   return world[name]
 end
-function FindFirstOf(name)
-  assert(not onTimerThread, "whole-game search on the timer thread")
-  return world[name] and world[name][1] or nil
-end
+function FindFirstOf() error("hooks are looked up by path, not by a whole-game search") end
 function StaticFindObject(path)
-  if path:find(":ReceiveTick") or path:find(":Inspect") then return nil end
-  return path:find("^/Game/Test/") and {} or nil
+  assert(not onTimerThread, "lookup on the timer thread")
+  for loaded in pairs(inMemory) do
+    if path:sub(1, #loaded + 1) == loaded .. ":" then return {} end
+  end
+  return nil
 end
 function RegisterHook(path, fn)
   assert(tickHookable or not path:find(":ReceiveTick"), "no such function")
+  assert(not hooks[path], "hooked twice: " .. path)
   hooks[path] = fn
 end
 function RegisterLoadMapPostHook(fn) afterLoadMap = fn end
-function RegisterBeginPlayPostHook(fn) afterBeginPlay = fn end
-function ExecuteWithDelay(ms, fn) delayed[#delayed + 1] = { at = clockMs + ms, fn = fn } end
+function RegisterBeginPlayPostHook() error("that runs for every actor the game spawns") end
+function ExecuteWithDelay(ms, fn)
+  timers = timers + 1
+  delayed[#delayed + 1] = { at = clockMs + ms, fn = fn }
+end
 function ExecuteInGameThread(fn) gameThread[#gameThread + 1] = fn end
 function FText(s) return s end
 function StaticConstructObject() error("the label must come from CreateMarker") end
@@ -103,7 +112,11 @@ local function call(fn, ...)
   if coroutine.status(co) == "suspended" then cutShort = cutShort + 1 end
 end
 
-local TICK = "/Game/Test/BP_Player.BP_PRPlayerCharacter_IKv4_C:ReceiveTick"
+local PLAYER = "/Game/ITR/Player/BP_PRPlayerCharacter_IKv4.BP_PRPlayerCharacter_IKv4_C"
+local MAP = "/Game/ITR/BPs/Items/Equipment/BP_HandheldMap.BP_HandheldMap_C"
+local PAGE = "/Game/ITR/BPs/Items/Equipment/HandheldMap/BP_Map_CurrentLevel.BP_Map_CurrentLevel_C"
+local GAME_MODE = "/Game/ITR/BPs/Game/BP_PRGameMode.BP_PRGameMode_C"
+local TICK = PLAYER .. ":ReceiveTick"
 
 --- One game frame.
 --- @return nil
@@ -313,17 +326,6 @@ local function expectPins(want, why)
   assert(pinned() == want, ("%s: want %s, got %s"):format(why, want, pinned()))
 end
 
---- One live object of a class the mod looks up by name.
---- @param className string
---- @param folder string asset name
---- @return table[]
-local function single(className, folder)
-  local path = ("/Game/Test/%s.%s"):format(folder, className)
-  return { { GetClass = function()
-    return { GetFullName = function() return "BlueprintGeneratedClass " .. path end }
-  end, GetFullName = function() return className .. " /Temp/Zone." .. className end } }
-end
-
 local holster = { GetFullName = function() return "BP_PlayerHolster_C /Temp/Zone.BP_PlayerHolster_C" end }
 local hand = { GetIsObjectHeld = function() return true end }
 local gunInStash = item(11, "BP_Pistol_C")
@@ -332,8 +334,6 @@ local floorGun = item(20, "BP_Pistol_C")
 local crate = item(30, "BPA_AmmoBox_L_C", { ["Bot Owner"] = {} })
 local valuable = { TagName = "Item.Special.Valuables.Camera" }
 world = {
-  BP_HandheldMap_C = single("BP_HandheldMap_C", "BP_HandheldMap"),
-  BP_PRGameMode_C = single("BP_PRGameMode_C", "BP_PRGameMode"),
   BPA_Stash_C = { chest },
   BPA_BaseItem_C = {
     gunInStash, floorGun, crate,
@@ -351,27 +351,34 @@ world = {
   },
 }
 local ALL = "10,20,30,40,50"
-local handheld = world.BP_HandheldMap_C[1]
+local handheld = {}
 handheld.mapCurrent = newMap("Map_1")
 
 -- Load the mod ---------------------------------------------------------------
 
 local realPrint, printed = print, {}
 print = function(s) printed[#printed + 1] = s end
+inMemory[PLAYER] = true
 require("main")
 settle()
 print = realPrint
 assert(#printed == 1 and printed[1]:find("%[LootMap%] v%d+%.%d+%.%d+ loaded successfully"), "one load line")
-local MAP = "/Game/Test/BP_HandheldMap.BP_HandheldMap_C"
+assert((hooks[TICK] ~= nil) == tickHookable, "the player's tick is hooked as soon as its class is there")
+assert(hooks[MAP .. ":OnMapEvent"] == nil, "the map isn't in memory in the menu")
+inMemory[GAME_MODE] = true
+afterLoadMap()
+settle(1)
+assert(hooks[GAME_MODE .. ":OnTideFinished"], "tide hook after a level load")
+inMemory[MAP], inMemory[PAGE] = true, true
+if not tickHookable then afterLoadMap() end
+settle(100)
+assert(hooks[PAGE .. ":UpdateMap"], "redraw hook")
 for _, fn in ipairs({ "OnMapEvent", "OnGripRelease", "SelectTab", "ThumbUp" }) do
   assert(hooks[MAP .. ":" .. fn], fn .. " hooked on the live map class")
 end
-local TIDE = "/Game/Test/BP_PRGameMode.BP_PRGameMode_C:OnTideFinished"
-assert(hooks[TIDE], "tide hook")
+local TIDE = GAME_MODE .. ":OnTideFinished"
 local ZONE = "/Script/IntoTheRadius.PRGameMode:OnLevelLoaded"
 assert(hooks[ZONE], "zone hook")
-assert(hooks[TICK] == nil, "there is no player to hook yet")
-world.BP_PRPlayerCharacter_IKv4_C = single("BP_PRPlayerCharacter_IKv4_C", "BP_Player")
 settle(1)
 assert(searches == 0, "nothing is searched before the map is used")
 
@@ -381,6 +388,7 @@ assert(searches == 0, "nothing is searched before the map is used")
 local function openOnly()
   pageOpen, shown, labelText = true, {}, nil
   call(hooks[MAP .. ":SelectTab"], handheld)
+  call(hooks[PAGE .. ":UpdateMap"], handheld.mapCurrent)
   call(hooks[MAP .. ":OnMapEvent"], handheld)
 end
 --- Open the map and let the mod finish.
@@ -407,10 +415,6 @@ call(hooks[MAP .. ":OnMapEvent"], handheld)
 settle(40)
 call(hooks[MAP .. ":OnMapEvent"], handheld)
 settle()
-assert((hooks[TICK] ~= nil) == tickHookable, "opening the map hooks the player's tick")
-if tickHookable then
-  afterBeginPlay(setmetatable({}, { __index = function() error("spawns are ignored once hooked") end }))
-end
 expectPins(ALL, "All: chest, floor gun, empty crate, valuable, artifact")
 assert(searches == 2, "one open, with its burst of events, is two searches; got " .. searches)
 assert(labelText == "LootMap: All", "label shows the filter")
@@ -459,7 +463,9 @@ pressB(); pressB()
 assert(labelText == "LootMap: Guns" and pinned() == "30", "guns gone from the zone lose their pins; crates keep the step")
 crate.__pendingKill = true
 pressB()
-assert(labelText == "LootMap: Chests", "a filter whose kind is gone starts over, got " .. labelText)
+assert(labelText == "LootMap: Valuables", "a filter whose kind is gone goes on to the next, got " .. labelText)
+for _ = 1, 4 do pressB() end
+assert(labelText == "LootMap: Chests", "around once, got " .. labelText)
 pressB()
 assert(labelText == "LootMap: Valuables", "an empty kind is skipped, got " .. labelText)
 assert(cutShort == 0, "no function is called on a destroyed actor")
@@ -518,6 +524,20 @@ openOnly()
 settle(7)
 close()
 assert(pinned() == "" and labelText == nil, "closing during a refresh leaves nothing on the map")
+
+-- A mission event makes the game redraw the page.
+open()
+before = searches
+shown, labelText = {}, nil
+settle(200)
+call(hooks[PAGE .. ":UpdateMap"], handheld.mapCurrent)
+settle()
+expectPins(ALL, "pins come back after the game redraws the page")
+assert(labelText == "LootMap: All" and searches == before, "with the label, and without a new search")
+close()
+call(hooks[PAGE .. ":UpdateMap"], handheld.mapCurrent)
+settle()
+assert(searches == before, "a redraw while closed does nothing")
 
 -- Tabs and zones.
 open()
@@ -627,6 +647,8 @@ end
 settle(200)
 open()
 assert(nested and labelText == "LootMap: Chests" and pinned() == "10", "a press during a refresh isn't lost")
+
+assert(not tickHookable or timers == 0, "with the player's tick hooked, the timer thread is never used")
 
 os.remove(scratch .. "/map-config.ini")
 os.remove(scratch .. "/map-runtime.lua")

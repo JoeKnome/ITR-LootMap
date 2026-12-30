@@ -27,13 +27,13 @@ permissions:
 
 jobs:
   package:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest # Package.ps1 runs in PowerShell 7 too
     steps:
       - uses: actions/checkout@v4
 
       - name: Package
         id: pkg
-        shell: powershell
+        shell: pwsh
         run: |
           $zip = & .\scripts\Package.ps1 | Select-Object -Last 1
           $ver = (Select-String -Path src\scripts\version.lua -Pattern 'return\s+"([^"]+)"').Matches[0].Groups[1].Value
@@ -43,7 +43,7 @@ jobs:
 
       - name: Check tag matches version.lua
         if: github.event_name == 'release'
-        shell: powershell
+        shell: pwsh
         run: |
           if ("${{ github.event.release.tag_name }}" -ne "v${{ steps.pkg.outputs.version }}") {
             throw "Tag ${{ github.event.release.tag_name }} does not match version.lua v${{ steps.pkg.outputs.version }}"
@@ -51,7 +51,7 @@ jobs:
 
       - name: Attach zip to GitHub release
         if: github.event_name == 'release'
-        shell: powershell
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" "${{ steps.pkg.outputs.zip }}" --clobber
@@ -59,7 +59,7 @@ jobs:
       - name: Changelog lines for Nexus
         id: notes
         if: github.event_name == 'release' && vars.NEXUS_FILE_ID != ''
-        shell: powershell
+        shell: pwsh
         env:
           BODY: ${{ github.event.release.body }}
         run: |

@@ -118,7 +118,7 @@ local PHASES = {
             Log.debug("no local map [%s]", r.source)
             return nil
         end
-        if r.source == "SelectTab" and r.presses == 0 and not onLocalTab(r.map) then
+        if r.source ~= "open" and r.presses == 0 and not onLocalTab(r.map) then
             Log.debug("another tab")
             return nil
         end
@@ -295,6 +295,16 @@ function MapService.onClose()
     refresh, handheld = nil, nil
     Loot.forget()
     Log.debug("map closed")
+end
+
+--- The game redrew the local page and hid every marker on it. It also does so
+--- on mission events while the map is open; the pins only need drawing again.
+--- @return nil
+function MapService.onRedraw()
+    if handheld ~= nil then
+        dropOldSearch(PRESS_REUSE_MS)
+        start("redraw", SETTLE_MS, 0)
+    end
 end
 
 --- Another zone finished loading. The map and its pins stay, the loot doesn't.

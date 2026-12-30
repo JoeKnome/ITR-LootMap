@@ -25,45 +25,6 @@ local function enabledTypes(config)
     return list
 end
 
---- Build the cycle sequence: all → present kinds only → hidden.
---- Kinds with zero world instances are omitted when presentKinds is provided.
---- @param config table merged config
---- @param presentKinds table<string, boolean>|nil set of kinds with count > 0; nil = include all enabled
---- @return string[] sequence keys
-local function filterSequence(config, presentKinds)
-    local seq = { "all" }
-    for _, key in ipairs(enabledTypes(config)) do
-        if presentKinds == nil or presentKinds[key] then
-            table.insert(seq, key)
-        end
-    end
-    table.insert(seq, HIDE_SENTINEL)
-    return seq
-end
-
---- Find 1-based index of value in list, or nil.
---- @param list any[]
---- @param value any
---- @return integer|nil
-local function indexOf(list, value)
-    for i, v in ipairs(list) do
-        if v == value then
-            return i
-        end
-    end
-    return nil
-end
-
---- Map current visibility state to a sequence key (hide → sentinel).
---- @param state { shown: boolean, category: string }
---- @return string sequence key
-local function currentSeqKey(state)
-    if not state.shown then
-        return HIDE_SENTINEL
-    end
-    return state.category or "all"
-end
-
 --- Append guns subtypes (ammoCrates) when guns is present and subtype enabled.
 --- Preserves order; does not duplicate keys.
 --- @param config table merged config
@@ -109,31 +70,34 @@ function Visibility.activeTypes(config, state)
     return expandGunSubtypes(config, enabled)
 end
 
---- Advance one step through all → non-empty types → hidden → wrap. Mutates state.
+--- Advance one step: all → each kind in the zone → hidden → all. Mutates state.
 --- @param config table merged config
 --- @param state { shown: boolean, category: string } mutated in place
---- @param presentKinds table<string, boolean>|nil kinds with ≥1 instance; nil keeps all enabled kinds
+--- @param presentKinds table<string, boolean>|nil kinds in the zone; others are skipped. nil keeps every enabled kind
 --- @return { shown: boolean, category: string } same state table
 function Visibility.cycleForward(config, state, presentKinds)
-    local seq = filterSequence(config, presentKinds)
-    local key = currentSeqKey(state)
-    local idx = indexOf(seq, key)
-    if not idx then
-        -- Current single-type filter is empty (or unknown): step from "all".
-        idx = 1
+    local steps = { "all" }
+    for _, key in ipairs(enabledTypes(config)) do
+        table.insert(steps, key)
     end
-    idx = idx + 1
-    if idx > #seq then
-        idx = 1
-    end
+    table.insert(steps, HIDE_SENTINEL)
 
-    local nextKey = seq[idx]
-    if nextKey == HIDE_SENTINEL then
-        state.shown = false
-        -- Keep state.category as the last visible filter for logging / restore.
-    else
-        state.shown = true
-        state.category = nextKey
+    local current = state.shown and state.category or HIDE_SENTINEL
+    local at = 1 -- a kind that's switched off in the config starts over
+    for i, key in ipairs(steps) do
+        if key == current then
+            at = i
+        end
+    end
+    local key
+    repeat
+        at = at % #steps + 1
+        key = steps[at]
+    until key == "all" or key == HIDE_SENTINEL or presentKinds == nil or presentKinds[key]
+
+    state.shown = key ~= HIDE_SENTINEL
+    if state.shown then
+        state.category = key -- otherwise the last filter stays remembered
     end
     return state
 end

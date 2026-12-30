@@ -4,6 +4,11 @@ All notable changes to LootMap. Versions follow semver and match `src/scripts/ve
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-30
+
+- Fixed B jumping back to Chests after you take the last item of the type you're filtering by. It now goes on to the next type.
+- The mod does less work in the background while you play.
+
 ## [2.0.1] - 2026-12-30
 
 - Fixed lag spikes when opening the map and when changing the filter.

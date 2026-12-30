@@ -71,7 +71,7 @@ A short category label sits on the paper map surface (same space as pins):
 
 | Property | Value |
 | --- | --- |
-| Marker | `EMapMarker.GatePosition` via `CreateMarker` (`Setup` for text; MissionHint `SetText` only as CreateMarker fallback) |
+| Marker | `EMapMarker.GatePosition` via `CreateMarker` (`Setup` for text) |
 | Text | `LootMap: All` / `Chests` / `Guns` / `Valuables` / `Artifacts` / `Hidden` |
 | Color | Stock black (Gate/Hint text color APIs are visual no-ops) |
 | Alignment | Stock center justification |
@@ -86,7 +86,7 @@ The label syncs after pins on every resync and hides when the map closes. Soft-f
 
 Visibility changes persist in the **runtime settings** file (§5), not in config.
 
-**Input:** a single `ThumbUp` hook on the handheld map (and BaseItem with map context). Other thumb directions are not registered. A short debounce collapses duplicate `ThumbUp` fires from one press.
+**Input:** a single `ThumbUp` hook on the handheld map. Other thumb directions are not registered. A short debounce collapses duplicate `ThumbUp` fires from one press.
 
 | Input | Behavior |
 | --- | --- |
@@ -101,7 +101,7 @@ Hide is a step in that cycle (category remembered while hidden).
 - **Shown + single** — exactly one type in the cycle order.
 
 **Cycle order** (forward): All → Chests → Guns → Valuables → Artifacts → Hidden → (wrap).  
-Disabled types in config are skipped. Kinds with **zero** instances on the current map are skipped for that gesture (re-scanned each cycle; enabled large ammo crates count toward keeping the `Guns` step present).
+Disabled types in config are skipped. Kinds with **zero** instances on the current map are skipped for that gesture (checked again at each press; enabled large ammo crates count toward keeping the `Guns` step present).
 
 ### Map open / tab
 
@@ -179,9 +179,9 @@ Pin population and refresh must be as **snappy and light** as possible:
 
 **Refresh model (v2.0.1).** A hook only notes what happened. The refresh then runs as one job in small steps, one per frame, on the game thread (`frame.lua`, driven by the player's `ReceiveTick`; order of steps in `map_service.lua`).
 
-- **Threading:** no game object is touched in an `ExecuteWithDelay` callback. On UE4SS 3.0.1 those run on a second thread that shares the Lua state with the game thread without a lock (read in the 3.0.1 source). 2.0.0 ran a loot scan there on every B press. If the player tick can't be hooked, a timer that hops to the game thread drives the steps instead.
-- **Searches:** a refresh does two whole-game searches (stashes and `BPA_BaseItem_C`, the parent of every loot item), one per frame. 2.0.0 did 8 per map open and 13 per B press. A burst of map events shares one search (2 s), and B presses reuse it for 15 s; found actors are still checked on every refresh.
-- **Frame budget:** about 1 ms per step besides the searches, at most 60 items sorted, 20 checked, 25 pins moved or 4 pins made per frame. A single search can't be split and costs about 16 ms (measured in Smooth Grab Interactions).
+- **Threading:** no game object is touched in an `ExecuteWithDelay` callback. On UE4SS 3.0.1 those run on a second thread that shares the Lua state with the game thread without a lock (read in the 3.0.1 source). 2.0.0 ran a loot scan there on every B press. If the player tick can't be hooked, a timer that hops to the game thread drives the steps instead; otherwise no timer is used at all (since 2.0.2).
+- **Searches:** a refresh does two whole-game searches (stashes and `BPA_BaseItem_C`, the parent of every loot item), 8 frames apart. 2.0.0 did 8 per map open and 13 per B press. A burst of map events shares one search (2 s), and B presses reuse it for 15 s; found actors are still checked on every refresh.
+- **Frame budget:** about 1 ms per step besides the searches, at most 60 items sorted, 20 checked, 25 pins moved or 4 pins made per frame. A single search can't be split and costs 20 to 27 ms (runs 1 and 2).
 - **Pins are pooled** per map actor: moved and recolored, made only when there aren't enough. 2.0.0 made new pins on every refresh and only hid the old ones.
 - **Stale data:** found actors are released when the map closes, and everything is forgotten untouched on a level change. Objects are checked for `PendingKill` before use, since `IsValid` still says yes for a destroyed object until it is garbage collected.
 - **Cut-short callbacks:** UE4SS ends a callback when a call hits a dead object, and `pcall` can't stop it. Every loop moves on before it touches an object, so the next frame continues after the bad one, and the pin that caused it is dropped.
@@ -194,11 +194,17 @@ With `debugLogs` on, every refresh logs one `TIMING refresh` line with its longe
 - `OnMapEvent` calls `SelectTab`, then `mapCurrent:UpdateMap()`, whose `HideMarkers` hides every widget on the page, ours too. Nothing is destroyed. Closing hides the whole page, so the mod hides nothing itself.
 - The tab buttons only fire `SelectTab`, for all four tabs. `mapCurrent:IsActorTickEnabled()` is true only while the local tab is open.
 - Zones stream into one world: `LoadMap` hooks run for the menu and the hub, not between zones, and the map keeps its pins from zone to zone. `PRGameMode:OnLevelLoaded` (native) runs on every zone load.
-- `UpdateMap` also runs on mission events and custom map marks while the page is open, which hides the pins until the next refresh. Not handled (same in 2.0.0).
+- By its code, `UpdateMap` also runs on some mission events and custom map marks while the page is open, which would hide our pins too (not seen in game, run 3). Since 2.0.2 the mod hooks `BP_Map_CurrentLevel_C:UpdateMap` and draws them again.
 
 **Run 1 (first 2.0.1 build, 2026-12-30):** Joey saw no hitches or bugs over several zones. Log: 23 refreshes, no errors, no crash, 55 pins made at most, 0 lost. Longest frame per step 2 ms, except a search: 20 ms, up to 32 ms. But the player tick was never hooked (the timer drove everything) and open and close were never seen (`Inspect`). B wasn't tested. The next build hooks `OnMapEvent`, `OnGripRelease` and `OnLevelLoaded`, and tries the tick again when the map is opened.
 
 **Run 2 (second build, 2026-12-30):** Joey saw no hitches and correct pins and filters over several zones, the base and two save loads. Log: tick hooked at startup, 11 opens and 11 closes seen, 60 B presses all in the right order (1 needed a new search), no errors, 0 pins lost. Longest frame per step 2 ms, except the searches on open: 20 to 27 ms. Joey then tested every tab and back to the local map: works. A crash report from when the game closed is an old one that this game has with UE4SS, from before any of these mods (Joey).
+
+**Attaching hooks (2.0.2, `hooks.lua`).** Fixed class paths, checked with `StaticFindObject`, so no whole-game search. Tried at startup, after each `LoadMap`, `InitGameState` and `OnLevelLoaded`, and about once a second from the player's tick until all are in place. 2.0.1 also hooked every actor's `BeginPlay` and `BPA_BaseItem_C:ThumbUp`; the map isn't a `BPA_BaseItem_C`, so that one only ever ran for other items.
+
+**Idea, untested:** `GameplayStatics:GetAllActorsOfClass` uses the engine's own class table and could replace the slow `FindAllOf`. The 3.0.1 source fills a Lua table from an array out parameter, but other array access crashed this game, so try it in a dev-only probe first.
+
+**Run 3 (2.0.2, 2026-12-30, 25 minutes):** everything on the check list passed, including B going from an emptied Guns filter to Valuables. Log: all hooks attached 5 s after load, 43 refreshes, no errors, 0 pins lost, no step rising over time. Searches: median 21 ms, twice 32 ms; everything else 2 ms or less. Finishing a mission objective with the map open did not redraw the page (Joey: the game's own mission pin also updated only on reopening), so the redraw hook has only been seen working on a tab return.
 
 ### Platform constraints
 

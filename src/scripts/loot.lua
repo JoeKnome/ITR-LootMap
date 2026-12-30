@@ -20,6 +20,9 @@ local FRAME_MS = 1
 local SORT_PER_FRAME = 60
 local CHECK_PER_FRAME = 20
 
+--- Frames between the two searches, so the frames they may drop aren't in a row.
+local SEARCH_GAP = 8
+
 --- Only ask the game about a stash holding an item within this distance (cm).
 local STASH_REACH = 500
 
@@ -276,13 +279,17 @@ function Loot.search(config)
         return true
     end
     if not search then
-        search = { config = config, stashes = {}, items = {}, classes = {}, next = 1 }
+        search = { config = config, stashes = {}, items = {}, classes = {}, next = 1, gap = SEARCH_GAP }
         for _, stash in ipairs(Util.findAll("BPA_Stash_C")) do
             table.insert(search.stashes, { actor = stash, class = nil, kind = "chests" })
         end
         return false
     end
     if not search.raw then
+        if search.gap > 0 then
+            search.gap = search.gap - 1
+            return false
+        end
         search.raw = Util.findAll("BPA_BaseItem_C")
         return false
     end
