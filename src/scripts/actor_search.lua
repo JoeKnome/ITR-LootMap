@@ -3,11 +3,11 @@
 
   Slow way: FindAllOf looks through every object in memory (20 to 32 ms).
   Fast way: GameplayStatics:GetAllActorsOfClass uses the engine's own table of
-  objects per class. Calling it from Lua is only safe with a detour, because
-  UE4SS 3.0.1 overwrites memory when a function hands back a filled array in an
-  out parameter (LuaUObject.cpp, call_ufunction_from_lua; fixed after 3.0.1).
-  So a hook on that same function reads the array and empties it, which also
-  frees it, before UE4SS gets to see it:
+  objects per class. It hands the actors back in an array out parameter, which
+  UE4SS never frees, and the tagged UE4SS 3.0.1 even overwrites memory when that
+  array isn't empty (LuaUObject.cpp, call_ufunction_from_lua). The build in the
+  ITR repack (c62ada0) doesn't, but players may have either. So a hook on that
+  same function reads the array and empties it, before UE4SS gets to see it:
     before  keep the out parameter. Only here does UE4SS give its real address;
             in the "after" callback it's a stale copy.
     after   copy the actors to a Lua table, then empty the array.
