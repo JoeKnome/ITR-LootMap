@@ -2,17 +2,20 @@
 
 LootMap puts colored pins on your handheld local map in Into the Radius for the loot around you: chests, guns, large ammo crates, valuables and artifacts. Pins disappear as you loot, so the map shows what's left.
 
-While holding the map, press **B** (the same button as safety/fire select on guns) to step through **All, Chests, Guns, Valuables, Artifacts, Hidden**. If you turn on collectibles, they get a step after Artifacts. A label on the map shows the current filter, and it's remembered between sessions.
+While holding the map, press **B** (the same button as safety/fire select on guns) to step through **All, Chests, Guns, Valuables, Artifacts, Hidden**. A label on the map shows the current filter, and it's remembered between sessions.
 
-Default pin colors:
+Loot pins, on by default:
 
 - Chests: orange
 - Guns: blue
 - Large ammo crates: turquoise (shown with Guns)
 - Valuables: green
 - Artifacts: purple
-- Lore: yellow (notes and cassette tapes, off by default)
-- Decorations: mustard (collectible paintings, Pecho toys and pure white objects, off by default)
+
+Collectibles, optional and off by default (turn them on under Settings):
+
+- Lore: yellow (notes and cassette tapes)
+- Decorations: mustard (collectible paintings, Pecho toys and pure white objects)
 
 ## Settings
 
@@ -20,7 +23,7 @@ After the first launch with the mod installed, you'll find `LootMap\config.ini` 
 
 - `pinScale = 0.4`: pin size. Raise it for bigger pins.
 - `chests = true`: set to `false` to hide chest pins and skip Chests when you press B. The same goes for `guns`, `ammoCrates`, `valuables` and `artifacts`.
-- `lore = false` and `decorations = false`: set to `true` to get pins for collectibles. They show under Collectibles when you press B.
+- `lore = false` and `decorations = false`: set to `true` to get pins for those collectibles. They show in All, and get their own Collectibles step after Artifacts when you press B.
 - `chestsColor = 255, 70, 8`: pin color as red, green, blue, each from 0 to 255. Each type has its own color setting.
 
 To go back to the defaults, delete `config.ini` and the mod makes a fresh one next launch.

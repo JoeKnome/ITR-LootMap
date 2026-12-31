@@ -4,36 +4,42 @@ LootMap puts colored pins on your handheld local map for the loot around you: ch
 [size=5][b]Features[/b][/size]
 [list]
 [*][b]Loot pins[/b]: open the local map in a Radius zone to see pins for the loot in the area you're in.
-[*][b]Chests[/b]: stashes with an indicator lamp. The pin goes away once you open the chest. Drawers and cabinets don't get pins.
-[*][b]Guns[/b]: guns lying around the zone. Guns you're carrying and guns inside unopened chests don't get pins.
-[*][b]Large ammo crates[/b]: the big crates of ammo, shown together with Guns. Small ammo boxes and magazines don't get pins.
-[*][b]Valuables[/b]: sell-only loot such as cameras and documents.
-[*][b]Artifacts[/b]: artifacts in anomaly fields, including ones your detector hasn't found yet. Mission artifacts are left off.
-[*][b]Collectibles (optional, off by default)[/b]: notes and cassette tapes, plus decorations for your base: collectible paintings, Pecho toys and pure white objects. Turn them on in the settings.
-[*][b]Filter with the B button[/b]: while holding the map, press [b]B[/b] (the same button as safety/fire select on guns) to step through [b]All, Chests, Guns, Valuables, Artifacts, Hidden[/b], with Collectibles after Artifacts if you turned them on. A label on the map shows the current filter, and it's remembered between sessions. Types with nothing nearby are skipped.
+[*][b]Filter with the B button[/b]: while holding the map, press [b]B[/b] (the same button as safety/fire select on guns) to step through [b]All, Chests, Guns, Valuables, Artifacts, Hidden[/b]. A label on the map shows the current filter, and it's remembered between sessions. Types with nothing nearby are skipped.
 [*][b]Always current[/b]: pins refresh each time you open the map or press B, so opened chests and loot you took drop off. They also refresh after a tide.
 [*]Your usual map markers, like missions and gates, still show as normal.
 [/list]
 
-[b]Default pin colors[/b]
+[size=4][b]Loot (on by default)[/b][/size]
 [list]
-[*][color=#ff8f32][b]Chests[/b][/color]: orange
-[*][color=#0521f8][b]Guns[/b][/color]: blue
-[*][color=#40e0d0][b]Large ammo crates[/b][/color]: turquoise
-[*][color=#039030][b]Valuables[/b][/color]: green
-[*][color=#9216df][b]Artifacts[/b][/color]: purple
-[*][color=#ffef4f][b]Lore[/b][/color]: yellow
-[*][color=#caa432][b]Decorations[/b][/color]: mustard
+[*][color=#ff8f32][b]Chests[/b][/color] (orange): stashes with an indicator lamp. The pin goes away once you open the chest. Drawers and cabinets don't get pins.
+[*][color=#0521f8][b]Guns[/b][/color] (blue): guns lying around the zone. Guns you're carrying and guns inside unopened chests don't get pins.
+[*][color=#40e0d0][b]Large ammo crates[/b][/color] (turquoise): the big crates of ammo, shown together with Guns. Small ammo boxes and magazines don't get pins.
+[*][color=#039030][b]Valuables[/b][/color] (green): sell-only loot such as cameras and documents.
+[*][color=#9216df][b]Artifacts[/b][/color] (purple): artifacts in anomaly fields, including ones your detector hasn't found yet. Mission artifacts are left off.
 [/list]
+
+[size=4][b]Collectibles (optional, off by default)[/b][/size]
+[list]
+[*][color=#ffef4f][b]Lore[/b][/color] (yellow): notes and cassette tapes.
+[*][color=#caa432][b]Decorations[/b][/color] (mustard): items to collect for your base. These are the collectible paintings, Pecho toys and pure white objects.
+[/list]
+[i]You won't see these pins unless you turn them on in config.ini. See Settings below.[/i]
 
 [size=5][b]Settings[/b][/size]
 After the first launch with the mod installed, open [b]LootMap\config.ini[/b] (in [b]IntoTheRadius\Content\Paks\LuaMods\[/b]) in Notepad, change a value and restart the game.
 [list]
 [*][b]pinScale = 0.4[/b]: pin size. Raise it for bigger pins.
 [*][b]chests = true[/b]: set to false to hide chest pins and skip Chests when you press B. The same goes for [b]guns[/b], [b]ammoCrates[/b], [b]valuables[/b] and [b]artifacts[/b].
-[*][b]lore = false[/b] and [b]decorations = false[/b]: set to true to get pins for collectibles. They show under Collectibles when you press B.
 [*][b]chestsColor = 255, 70, 8[/b]: pin color as red, green, blue, each from 0 to 255. Each type has its own color setting.
 [/list]
+[b]Turning on collectibles[/b]
+[list]
+[*][b]lore = false[/b]: set to true to get pins for notes and cassette tapes.
+[*][b]decorations = false[/b]: set to true to get pins for collectible paintings, Pecho toys and pure white objects.
+[*]You can turn on one or both. They show in All, and get their own Collectibles step after Artifacts when you press B.
+[/list]
+When you update the mod, new settings are added to your config.ini, and settings you never changed move to the new defaults. Your own changes are kept.
+
 To go back to the defaults, delete config.ini and the mod makes a fresh one next launch.
 
 [size=5][b]Compatibility[/b][/size]
