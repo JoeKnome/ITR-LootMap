@@ -1,5 +1,5 @@
 --[[
-  Persisted visibility state. Separate from config.ini so player edits are never clobbered.
+  Persisted visibility state, and which defaults config.ini is up to. Separate from config.ini so player edits are never clobbered.
   Written to <LuaMods>/LootMap/runtime.lua
 ]]
 
@@ -33,7 +33,7 @@ local function readLuaTable(path)
 end
 
 --- Serialize visibility state to a Lua return-table source string.
---- @param state { shown: boolean, category: string } runtime visibility
+--- @param state { shown: boolean, category: string, defaults: integer|nil }
 --- @return string file body
 local function serialize(state)
     local cat = state.category
@@ -41,14 +41,16 @@ local function serialize(state)
         cat = "all"
     end
     return string.format(
-        "return {\n    shown = %s,\n    category = %q,\n}\n",
+        "return {\n    shown = %s,\n    category = %q,\n    defaults = %d,\n}\n",
         state.shown and "true" or "false",
-        cat
+        cat,
+        state.defaults or 0
     )
 end
 
 --- Load runtime visibility. Without runtime.lua (first run) pins start shown on All.
---- @return { shown: boolean, category: string }
+--- defaults is the ConfigStore.DEFAULTS_REVISION that config.ini is up to.
+--- @return { shown: boolean, category: string, defaults: integer }
 function RuntimeStore.load()
     local path = Paths.runtimeFile()
     local data = readLuaTable(path)
@@ -59,24 +61,26 @@ function RuntimeStore.load()
             and category ~= "guns"
             and category ~= "valuables"
             and category ~= "artifacts"
+            and category ~= "collectibles"
         then
             category = "all"
         end
-        Log.debug("runtime loaded from %s", path)
         return {
             shown = data.shown ~= false,
             category = category,
+            defaults = math.tointeger(data.defaults) or 0,
         }
     end
 
     return {
         shown = true,
         category = "all",
+        defaults = 0,
     }
 end
 
 --- Persist visibility state to runtime.lua (does not touch config.ini).
---- @param state { shown: boolean, category: string }
+--- @param state { shown: boolean, category: string, defaults: integer|nil }
 --- @return boolean true if write succeeded
 function RuntimeStore.save(state)
     local path = Paths.runtimeFile()

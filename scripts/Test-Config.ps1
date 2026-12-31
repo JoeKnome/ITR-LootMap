@@ -36,8 +36,8 @@ foreach ($test in @("test_pure.lua", "test_map.lua")) {
     if ($LASTEXITCODE -ne 0) { throw "FAIL: $test exited $LASTEXITCODE" }
 }
 # Again with the fallback timer (the player's tick can't be hooked) and with the
-# slow search only (the engine's own can't be hooked).
-foreach ($mode in @("notick", "slow")) {
+# slow search only (the engine's own can't be hooked), and with the collectibles on.
+foreach ($mode in @("notick", "slow", "collectibles")) {
     & $lua.Source (Join-Path $tests "test_map.lua") $scripts $tmp $mode
     if ($LASTEXITCODE -ne 0) { throw "FAIL: test_map.lua $mode exited $LASTEXITCODE" }
 }

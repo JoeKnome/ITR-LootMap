@@ -260,6 +260,7 @@ end
 --- @return nil
 function MapService.bind(playerConfig, visibility)
     config, state = playerConfig, visibility
+    Visibility.dropDisabled(config, state)
 end
 
 --- The map was opened, changed tab or updated: refresh it.

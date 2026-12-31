@@ -97,7 +97,7 @@ assert(C.parseColor("orange") == nil, "word")
 local text = C.DEFAULT_TEXT
 assert(text:find("pinScale = 0.4", 1, true), "pinScale in default file")
 assert(text:find("ammoCrates = true", 1, true), "ammo crates toggle in default file")
-assert(text:find("chestsColor = 255, 114, 33", 1, true), "chest color in default file")
+assert(text:find("chestsColor = 255, 70, 8", 1, true), "chest color in default file")
 assert(text:find("press B", 1, true), "file calls the button B")
 assert(not text:find("debugLogs", 1, true) and not text:find("filterLabel", 1, true), "dev keys not in the player file")
 assert(not text:find("pinsDefaultShown", 1, true), "pinsDefaultShown is gone")
@@ -121,10 +121,16 @@ assert(#cfg.warnings == 0, "creating is not a warning")
 assert(read(cfgPath) == C.DEFAULT_TEXT, "created file is the default text")
 assert(cfg.pinScale == 0.4 and cfg.debugLogs == false, "defaults")
 assert(cfg.filterLabel.x == -39 and cfg.filterLabel.y == 35, "filter label default")
-assert(cfg.typeOrder[1] == "chests" and #cfg.typeOrder == 4, "cycle order")
+assert(cfg.typeOrder[1] == "chests" and cfg.typeOrder[5] == "collectibles" and #cfg.typeOrder == 5, "cycle order")
 for _, key in ipairs({ "chests", "guns", "ammoCrates", "valuables", "artifacts" }) do
   assert(cfg.types[key].enabled == true, key .. " enabled by default")
 end
+for _, key in ipairs({ "lore", "decorations" }) do
+  assert(cfg.types[key].enabled == false, key .. " off by default")
+  assert(text:find("\r\n" .. key .. " = false\r\n", 1, true), key .. " in default file")
+end
+color(cfg.types.lore.color, 255, 220, 20, "lore default color")
+color(cfg.types.decorations.color, 150, 95, 8, "decorations default color")
 color(cfg.types.guns.color, 5, 33, 248, "guns default color")
 assert(cfg.pinsDefaultShown == nil, "no pinsDefaultShown")
 cfg = C.load()
@@ -155,8 +161,8 @@ assert(cfg.pinScale == 0.4 and #cfg.warnings == 1 and warned(cfg, "big"), "word 
 cfg = loadText("pinScale = 0\n")
 assert(cfg.pinScale == 0.4 and warned(cfg, "above 0"), "zero scale warns")
 cfg = loadText("chestsColor = orange\n")
-color(cfg.types.chests.color, 255, 114, 33, "bad color -> default")
-assert(warned(cfg, "orange") and warned(cfg, "255, 114, 33"), "bad color warns with the default it uses")
+color(cfg.types.chests.color, 255, 70, 8, "bad color -> default")
+assert(warned(cfg, "orange") and warned(cfg, "255, 70, 8"), "bad color warns with the default it uses")
 cfg = loadText("valuables = maybe\n")
 assert(cfg.types.valuables.enabled == true and warned(cfg, "maybe"), "bad boolean keeps default + warns")
 cfg = loadText("chestColor = 1, 2, 3\n")
@@ -165,6 +171,60 @@ cfg = loadText("pinsDefaultShown = false\n")
 assert(warned(cfg, "pinsDefaultShown"), "removed 1.x setting is reported as unknown")
 cfg = loadText("pinScale 0.5\n")
 assert(cfg.pinScale == 0.4 and warned(cfg, "line 1"), "malformed line warns with its line number")
+
+-- load: settings a file from an older version lacks
+clean()
+cfg = C.load()
+assert(#cfg.added == 0, "a new file lacks nothing")
+cfg = C.load()
+assert(#cfg.added == 0 and read(cfgPath) == C.DEFAULT_TEXT, "a complete file isn't touched")
+local old = "\239\187\191; mine\r\npinScale = 0.8\r\nchests = true\r\nguns = false\r\nammoCrates = true\r\n"
+  .. "valuables = true\r\nartifacts = true\r\nCHESTSCOLOR = 1, 2, 3\r\ngunsColor = 5, 33, 248\r\n"
+  .. "ammoCratesColor = 64, 224, 208\r\nvaluablesColor = 3, 144, 48\r\nartifactsColor 9, 9, 9"
+cfg = loadText(old)
+assert(table.concat(cfg.added, ",") == "lore,decorations,loreColor,decorationsColor",
+  "only what's missing is added, an unreadable line isn't missing: got " .. table.concat(cfg.added, ","))
+assert(cfg.types.lore.enabled == false and cfg.types.guns.enabled == false and cfg.pinScale == 0.8, "values as before")
+local grown = read(cfgPath)
+assert(grown:sub(1, #old) == old, "the player's own text is kept byte for byte")
+assert(grown:sub(#old + 1):find("^\r\n\r\n; Collectibles"), "added on new lines, with the comment")
+assert(not grown:gsub("\r\n", ""):find("[\r\n]"), "CRLF kept")
+cfg = C.load()
+assert(#cfg.added == 0 and read(cfgPath) == grown, "added once")
+assert(#cfg.warnings == 1, "the added lines read back cleanly")
+loadText("pinScale = 0.5\n")
+assert(not read(cfgPath):find("\r", 1, true), "LF kept")
+cfg = loadText("\255\254p\0i\0n\0")
+assert(#cfg.added == 0 and read(cfgPath) == "\255\254p\0i\0n\0", "a UTF-16 file is left alone")
+
+-- load: values that are still an old default
+local v203 = table.concat({ "; mine", "pinScale = 0.4", "chests = true", "guns = true", "ammoCrates = true",
+  "valuables = true", "artifacts = true", "lore = false", "decorations = false", "%s", "gunsColor = 5, 33, 248",
+  "ammoCratesColor = 64, 224, 208", "valuablesColor = 3, 144, 48", "artifactsColor = 146, 22, 223",
+  "loreColor = 1, 2, 3", "decorationsColor = 4, 5, 6", "" }, "\r\n")
+for before, after in pairs({
+  ["chestsColor = 255, 114, 33"] = "chestsColor = 255, 70, 8",
+  ["  CHESTSCOLOR=(255 114 33)  ; my note 255, 114, 33"] = "  CHESTSCOLOR=255, 70, 8  ; my note 255, 114, 33",
+  ['chestsColor = "255,114,33"'] = 'chestsColor = "255, 70, 8"',
+}) do
+  cfg = loadText(v203:format(before))
+  color(cfg.types.chests.color, 255, 70, 8, "old default replaced: " .. before)
+  assert(read(cfgPath) == v203:format(after), "only the value changes: " .. before)
+  assert(cfg.updated[1] == "chestsColor" and #cfg.updated == 1 and #cfg.added == 0 and #cfg.warnings == 0, "reported")
+  assert(cfg.defaults == C.DEFAULTS_REVISION, "up to date")
+end
+for _, line in ipairs({ "chestsColor = 255, 114, 34", "chestsColor = 255, 70, 8", "chestsColor = red", "chestsColor =" }) do
+  cfg = loadText(v203:format(line))
+  assert(read(cfgPath) == v203:format(line) and #cfg.updated == 0, "left alone: " .. line)
+end
+write(cfgPath, v203:format("chestsColor = 255, 114, 33"))
+cfg = C.load(C.DEFAULTS_REVISION)
+color(cfg.types.chests.color, 255, 114, 33, "going back to the old color later is the player's choice")
+assert(read(cfgPath) == v203:format("chestsColor = 255, 114, 33"), "and stays in the file")
+cfg = loadText("chestsColor = 255, 114, 33")
+color(cfg.types.chests.color, 255, 70, 8, "replaced")
+assert(#cfg.added == 14, "and missing settings are added in the same load, got " .. #cfg.added)
+assert(read(cfgPath):find("^chestsColor = 255, 70, 8\r\n"), "both changes are in the file")
 
 -- migration from a 1.x config.lua
 clean()
@@ -204,6 +264,12 @@ migrated = read(cfgPath)
 assert(migrated:find("debugLogs = true", 1, true), "non-default debugLogs written")
 assert(migrated:find("filterLabelX = -10", 1, true) and migrated:find("filterLabelY = 5", 1, true), "moved label written")
 assert(cfg.debugLogs == true and cfg.filterLabel.x == -10, "hidden keys applied")
+
+clean()
+write(legacyPath, "return { types = { chests = { enabled = true, color = { R = 255, G = 114, B = 33 } } } }")
+cfg = C.load()
+color(cfg.types.chests.color, 255, 70, 8, "an old default in config.lua isn't carried over")
+assert(read(cfgPath) == C.DEFAULT_TEXT, "so nothing was customized")
 
 clean()
 write(legacyPath, "return { this is not lua")
@@ -249,6 +315,18 @@ assert(drawn(all, false, "guns") == "", "hidden draws nothing")
 assert(drawn(cfgWithout({ "ammoCrates" }), true, "guns") == "guns", "ammoCrates off")
 assert(drawn(cfgWithout({ "guns" }), true, "all") == "chests,valuables,artifacts", "guns off takes the crates with it")
 
+local extras = cfgWithout({})
+extras.types.lore.enabled = true
+assert(drawn(extras, true, "all") == "chests,guns,ammoCrates,valuables,artifacts,lore", "All includes enabled collectibles")
+assert(drawn(extras, true, "collectibles") == "lore", "one collectible kind on")
+extras.types.decorations.enabled = true
+assert(drawn(extras, true, "collectibles") == "lore,decorations", "both on")
+for category, want in pairs({ collectibles = "all", guns = "guns", all = "all" }) do
+  local s = { shown = false, category = category }
+  V.dropDisabled(all, s)
+  assert(s.category == want and s.shown == false, "remembered " .. category .. " with collectibles off")
+end
+
 -- visibility: the B button cycle
 --- Filters seen on n presses from a state.
 --- @param c table config
@@ -267,6 +345,8 @@ end
 assert(cycle(all, { shown = true, category = "all" }, nil, 6) == "chests,guns,valuables,artifacts,hidden,all", "full cycle")
 assert(cycle(all, { shown = true, category = "all" }, { guns = true }, 3) == "guns,hidden,all", "kinds not in the zone are skipped")
 assert(cycle(all, { shown = true, category = "chests" }, { guns = true }, 1) == "guns", "current kind ran out: step from All")
+assert(cycle(extras, { shown = true, category = "artifacts" }, nil, 3) == "collectibles,hidden,all", "collectibles come last")
+assert(cycle(extras, { shown = true, category = "artifacts" }, {}, 1) == "hidden", "no collectibles in the zone")
 assert(cycle(cfgWithout({ "chests" }), { shown = true, category = "all" }, nil, 1) == "guns", "disabled types are skipped")
 
 -- runtime_store
@@ -276,7 +356,13 @@ local st = R.load()
 assert(st.shown and st.category == "all", "first run: shown on All")
 assert(R.save({ shown = false, category = "guns" }), "saved")
 st = R.load()
-assert(st.shown == false and st.category == "guns", "filter remembered")
+assert(st.shown == false and st.category == "guns" and st.defaults == 0, "filter remembered")
+R.save({ shown = true, category = "guns", defaults = 1 })
+assert(R.load().defaults == 1, "defaults revision remembered")
+write(runtimePath, "return { shown = false, category = 'guns' }")
+assert(R.load().defaults == 0 and R.load().category == "guns", "a file from 2.0.3 reads as before")
+R.save({ shown = true, category = "collectibles" })
+assert(R.load().category == "collectibles", "collectibles filter remembered")
 write(runtimePath, "return { shown = true, category = 'nonsense' }")
 assert(R.load().category == "all", "unknown category falls back to All")
 os.remove(runtimePath)
@@ -285,7 +371,7 @@ os.remove(runtimePath)
 package.preload["pins"] = function() return {} end
 local L = require("filter_label")
 for category, name in pairs({ all = "All", chests = "Chests", guns = "Guns", valuables = "Valuables",
-  artifacts = "Artifacts", unknown = "All" }) do
+  artifacts = "Artifacts", collectibles = "Collectibles", unknown = "All" }) do
   assert(L.displayText({ shown = true, category = category }) == "LootMap: " .. name, "label for " .. category)
 end
 assert(L.displayText({ shown = false, category = "guns" }) == "LootMap: Hidden", "label when hidden")

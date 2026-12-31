@@ -39,6 +39,7 @@ local CATEGORY_LABELS = {
     guns = "Guns",
     valuables = "Valuables",
     artifacts = "Artifacts",
+    collectibles = "Collectibles",
 }
 
 --- The label's UWidgetComponent, or nil.

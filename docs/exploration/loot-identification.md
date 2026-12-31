@@ -327,6 +327,25 @@ Mission: `BP_Mission_Artifact_*` — none seen in Buffer sample; exclude by clas
 
 
 
+## 5. Collectibles (from the game files, 2026-12-31)
+
+Read from the class dumps and from `pakchunk0` (class defaults and the actors placed in each `L_Zone_*_Items` level). All extend `BPA_BaseItem_C` directly, so the existing item search already returns them, and the class name alone decides the kind.
+
+| Kind | Classes | `ItemTypeTag` | Placed in the zones |
+| --- | --- | --- | --- |
+| Lore: notes | `BP_PaperNote_C` | `Item.Special.PaperNote` | 96 (16 Buffer, 9 Castle, 14 Construct, 31 Factory, 26 Kolhoz) |
+| Lore: tapes | `BP_Cassette_Conditional_C`, `_Random_C`, `_Story_C` | `Item.Special.Cassette.*` | 6 Conditional; no Random or Story is placed |
+| Decorations: paintings | `BP_Painting_1_C` to `_8_C` | `Item.Special.Painting.Art1` to `Art8` | 7 (number 1 is at the base) |
+| Decorations: Pecho toys | `BP_Pecho_Angry_C`, `_Loving_C`, `_Quiet_C` | `Item.Special.Valuables.Pecho.*` | 1 each: Castle, Kolhoz, Factory |
+| Decorations: pure white objects | `BP_Teddy_C`, `BP_KatyaCamera_C`, `BP_KatyaFlashlight_C`, `BP_KatyaCup_C` | `Item.Special.KatyaItems.*` | 1 each: Construct, Castle, Factory, Kolhoz |
+
+- Wall paintings that are only props are not items, so they can't match.
+- Pecho toys carry a valuables tag, so up to 2.0.3 they got a green valuables pin.
+- `BP_WhiteBox_C` is a metal case and isn't placed in any zone; it isn't one of the white objects.
+- Picking up a note sets a story trigger (`OnGrip` in `BP_PaperNote`), which adds it to the journal. Whether the note itself stays in the zone afterwards has to be seen in game.
+
+---
+
 ## Cross-cutting filters
 
 | Filter | Purpose |

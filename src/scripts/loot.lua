@@ -13,6 +13,7 @@
 
 local Util = require("util")
 local ActorSearch = require("actor_search")
+local Visibility = require("visibility")
 
 local Loot = {}
 
@@ -33,7 +34,21 @@ local KIND_BY_CLASS = {
     BP_FirearmItem_C = "guns",
     BPA_AmmoBox_L_C = "ammoCrates",
     BPA_Artifact_C = "artifacts",
+    BP_PaperNote_C = "lore",
+    BP_Cassette_Conditional_C = "lore",
+    BP_Cassette_Random_C = "lore",
+    BP_Cassette_Story_C = "lore",
+    BP_Pecho_Angry_C = "decorations",
+    BP_Pecho_Loving_C = "decorations",
+    BP_Pecho_Quiet_C = "decorations",
+    BP_Teddy_C = "decorations", -- this and the next three: pure white objects
+    BP_KatyaCamera_C = "decorations",
+    BP_KatyaCup_C = "decorations",
+    BP_KatyaFlashlight_C = "decorations",
 }
+for i = 1, 8 do
+    KIND_BY_CLASS["BP_Painting_" .. i .. "_C"] = "decorations"
+end
 
 --- @class TrackedActor
 --- @field actor any
@@ -56,7 +71,7 @@ local check = nil
 --- @type table[]
 local pins = {}
 
---- Cycle kinds with at least one pin in the last finished check.
+--- Filter categories with at least one pin in the last finished check.
 --- @type table<string, boolean>
 local present = {}
 
@@ -201,18 +216,6 @@ local function valuableTagOk(tag)
     return type(tag) == "string" and string.find(tag, "Item.Special.Valuables", 1, true) == 1
 end
 
---- Whether a loot kind is switched on in the config.
---- @param config table merged config
---- @param kind string
---- @return boolean
-local function enabled(config, kind)
-    local t = config.types[kind]
-    if kind == "ammoCrates" and not config.types.guns.enabled then
-        return false
-    end
-    return t ~= nil and t.enabled == true
-end
-
 --- What a class says about its items.
 --- @param actor any valid item
 --- @return { kind: string|nil, valuable: boolean }
@@ -260,10 +263,11 @@ local function sortItem(s, actor)
         info = describeClass(actor)
         s.classes[class] = info
     end
-    if info.kind and enabled(s.config, info.kind) then
+    if info.kind and Visibility.kindEnabled(s.config, info.kind) then
         table.insert(s.items, { actor = actor, class = class, kind = info.kind })
     end
-    if info.kind == "guns" or info.kind == "ammoCrates" or not enabled(s.config, "valuables") then
+    -- Pecho toys have a valuables tag, but they are decorations.
+    if (info.kind and info.kind ~= "artifacts") or not Visibility.kindEnabled(s.config, "valuables") then
         return
     end
     if info.valuable or valuableTagOk(Util.tagToString(actor.ItemTypeTag)) then
@@ -466,9 +470,9 @@ function Loot.check(config)
     end
     pins, present = {}, {}
     for _, pin in ipairs(c.pins) do
-        if enabled(config, pin.kind) then
+        if Visibility.kindEnabled(config, pin.kind) then
             table.insert(pins, pin)
-            present[pin.kind == "ammoCrates" and "guns" or pin.kind] = true
+            present[Visibility.categoryOf(pin.kind)] = true
         end
     end
     check = nil
@@ -491,7 +495,7 @@ function Loot.pinsFor(kinds)
     return list
 end
 
---- Cycle kinds in the zone as of the last check. Large ammo crates count as guns.
+--- Filter categories with something in the zone as of the last check.
 --- @return table<string, boolean>
 function Loot.presentKinds()
     return present

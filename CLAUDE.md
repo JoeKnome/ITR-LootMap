@@ -18,8 +18,8 @@ UE4SS Lua mod for **Into the Radius 1 (v2.7)** that puts colored pins on the han
 ## Layout
 
 - `src/scripts/*.lua` — shipped as `LootMap/Scripts/`. Entry point `main.lua`. Keep UE4SS-free logic in pure modules (like `ini.lua` and `config_store.lua`) so it can be tested outside the game. Hooks only call `map_service.lua`, which runs each refresh one small step per frame on the game thread through `frame.lua` (`docs/design.md` §6).
-- Player config is `config.ini`, written by the mod on first launch (`config_store.lua`, default text from `ConfigStore.renderText`) and never shipped, so updates can't overwrite it. A 1.x `config.lua` is migrated once and renamed to `config.lua.old`. `runtime.lua` (mod-written) remembers the current filter.
-- `dev/config.ini` (debug logs on) is what `Deploy.ps1` copies.
+- Player config is `config.ini`, written by the mod on first launch (`config_store.lua`, default text from `ConfigStore.renderText`) and never shipped, so updates can't overwrite it. Player settings that an existing file lacks are appended at their defaults, so a new setting only needs an entry in `SECTIONS` or `FILE_TYPES`, `KNOWN_KEYS` and its parsing. When a default changes, add the old value to `CHANGED_DEFAULTS`, so files that still have it get the new one. A 1.x `config.lua` is migrated once and renamed to `config.lua.old`. `runtime.lua` (mod-written) remembers the current filter.
+- `dev/config.ini` (debug logs and collectibles on) is what `Deploy.ps1` copies.
 - `scripts/ModInfo.psd1` holds the mod name for the scripts, `scripts/Common.ps1` their shared helpers.
 - `types/` — UE4SS Lua type dumps of the game (junction to `..\_shared\types`, gitignored). Search here before guessing any class, field or function. `IntoTheRadius.lua` holds the native classes.
 - `ue4ss-shared/` — UE4SS API stubs for IntelliSense only.

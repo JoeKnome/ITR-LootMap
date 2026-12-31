@@ -7,13 +7,15 @@
   never resumes stands for UE4SS 3.0.1 ending one half way, which it does when
   a member call hits a dead object and pcall can't stop.
 
-  Usage: lua tests/test_map.lua <src/scripts dir> <scratch dir> [notick|slow]
+  Usage: lua tests/test_map.lua <src/scripts dir> <scratch dir> [notick|slow|collectibles]
+  With "collectibles" lore and decorations are switched on, and only what they
+  change is tested; otherwise they are off, as by default.
   With "notick" the player's tick can't be hooked, so the timer drives the mod.
   With "slow" the engine's own actor search can't be hooked, so FindAllOf is used.
 ]]
 
 local scripts, scratch, mode = arg[1], arg[2], arg[3]
-assert(scripts and scratch, "usage: lua test_map.lua <scripts dir> <scratch dir> [notick|slow]")
+assert(scripts and scratch, "usage: lua test_map.lua <scripts dir> <scratch dir> [notick|slow|collectibles]")
 local tickHookable = mode ~= "notick"
 package.path = scripts .. "/?.lua;" .. package.path
 package.preload["paths"] = function()
@@ -25,6 +27,11 @@ package.preload["paths"] = function()
 end
 os.remove(scratch .. "/map-config.ini")
 os.remove(scratch .. "/map-runtime.lua")
+if mode == "collectibles" then
+  local fh = assert(io.open(scratch .. "/map-config.ini", "wb"))
+  fh:write("lore = true\ndecorations = true\n")
+  fh:close()
+end
 
 --- True while a timer callback runs: on 3.0.1 that is another thread, where
 --- the mod must not touch the game.
@@ -320,6 +327,11 @@ class("BPA_AmmoBox_L_C", "BPA_AmmoBox_C")
 class("BPA_Artifact_C", "BPA_BaseItem_C")
 class("BP_Mission_Artifact_1_C", "BPA_Artifact_C")
 class("BP_Camera_C", "BPA_BaseItem_C")
+class("BP_PaperNote_C", "BPA_BaseItem_C")
+class("BP_Cassette_Story_C", "BPA_BaseItem_C")
+class("BP_Painting_8_C", "BPA_BaseItem_C")
+class("BP_Pecho_Angry_C", "BPA_BaseItem_C")
+class("BP_Teddy_C", "BPA_BaseItem_C")
 class("BPA_Stash_C")
 
 --- A fake item lying in the zone.
@@ -386,7 +398,8 @@ end
 local holster = { GetFullName = function() return "BP_PlayerHolster_C /Temp/Zone.BP_PlayerHolster_C" end }
 local hand = { GetIsObjectHeld = function() return true end }
 local gunInStash = item(11, "BP_Pistol_C")
-local chest = stash(10, "stash-1", { gunInStash })
+local tapeInStash = item(12, "BP_Cassette_Story_C")
+local chest = stash(10, "stash-1", { gunInStash, tapeInStash })
 local floorGun = item(20, "BP_Pistol_C")
 local crate = item(30, "BPA_AmmoBox_L_C", { ["Bot Owner"] = {} })
 local valuable = { TagName = "Item.Special.Valuables.Camera" }
@@ -405,6 +418,10 @@ world = {
     item(50, "BPA_Artifact_C"),
     item(51, "BP_Mission_Artifact_1_C"),
     item(0, "BPA_Artifact_C", { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }),
+    item(70, "BP_PaperNote_C"), item(71, "BP_Cassette_Story_C"), tapeInStash,
+    item(72, "BP_PaperNote_C", { GrippingController = hand }),
+    item(80, "BP_Painting_8_C"), item(81, "BP_Teddy_C"),
+    item(82, "BP_Pecho_Angry_C", { ItemTypeTag = { TagName = "Item.Special.Valuables.Pecho.Angry" } }),
   },
 }
 local ALL = "10,20,30,40,50"
@@ -420,6 +437,12 @@ require("main")
 settle()
 print = realPrint
 assert(#printed == 1 and printed[1]:find("%[LootMap%] v%d+%.%d+%.%d+ loaded successfully"), "one load line")
+do
+  local fh = assert(io.open(scratch .. "/map-runtime.lua"), "the defaults revision is saved at startup")
+  local saved = fh:read("a")
+  fh:close()
+  assert(saved:find("defaults = 1", 1, true), "got " .. saved)
+end
 assert((hooks[TICK] ~= nil) == tickHookable, "the player's tick is hooked as soon as its class is there")
 assert(hooks[MAP .. ":OnMapEvent"] == nil, "the map isn't in memory in the menu")
 inMemory[GAME_MODE] = true
@@ -461,6 +484,30 @@ end
 --- Press B on the map and let the mod finish.
 --- @return nil
 local function pressB() call(hooks[MAP .. ":ThumbUp"], handheld); settle(20) end
+
+-- Collectibles switched on ------------------------------------------------------
+
+if mode == "collectibles" then
+  open()
+  expectPins(ALL .. ",70,71,80,81,82", "All includes collectibles")
+  for w, p in pairs(shown) do
+    local x = p.X + 100
+    if x == 71 then assert(w.tint.R == 1 and math.abs(w.tint.G - 220 / 255) < 0.01, "lore is yellow") end
+    if x == 82 then assert(math.abs(w.tint.R - 150 / 255) < 0.01 and math.abs(w.tint.G - 95 / 255) < 0.01, "decorations are mustard") end
+  end
+  for _ = 1, 3 do pressB() end
+  expectPins("40", "Pecho toys aren't valuables")
+  pressB(); pressB()
+  assert(labelText == "LootMap: Collectibles", "a step after Artifacts, got " .. labelText)
+  expectPins("70,71,80,81,82", "notes, tapes, painting, white object and toy; not held or in a closed chest")
+  pressB()
+  assert(labelText == "LootMap: Hidden", "then Hidden")
+  assert(searches == 2, "no extra searches")
+  os.remove(scratch .. "/map-config.ini")
+  os.remove(scratch .. "/map-runtime.lua")
+  print("PASS: test_map (collectibles)")
+  return
+end
 
 -- What gets a pin ------------------------------------------------------------
 
