@@ -5,7 +5,8 @@
   (see frame.lua). The hooks only note what happened and return.
 
     wait    let the game finish opening the map (it hides markers itself)
-    search  find the loot, unless a recent search is still kept (loot.lua)
+    search  find chests and items, unless a recent search is still kept (loot.lua)
+    sort    keep the items that are loot
     check   see which of it is still lying around
     cycle   apply B presses, skipping kinds that aren't in the zone
     draw    move, make and hide pins
@@ -18,6 +19,7 @@ local Log = require("log")
 local Frame = require("frame")
 local Pins = require("pins")
 local Loot = require("loot")
+local ActorSearch = require("actor_search")
 local Visibility = require("visibility")
 local FilterLabel = require("filter_label")
 local RuntimeStore = require("runtime_store")
@@ -135,12 +137,16 @@ local PHASES = {
         return "search"
     end,
 
-    search = function(_)
-        if Loot.search(config) then
+    search = function(r)
+        return Loot.search(config, r.map) and "sort" or "search"
+    end,
+
+    sort = function(_)
+        if Loot.sort() then
             Loot.beginCheck()
             return "check"
         end
-        return "search"
+        return "sort"
     end,
 
     check = function(_)
@@ -186,16 +192,16 @@ local PHASES = {
 --- @return nil
 local function report(r)
     local slowest = {}
-    for _, phase in ipairs({ "wait", "search", "check", "cycle", "draw", "label", "save" }) do
+    for _, phase in ipairs({ "wait", "search", "sort", "check", "cycle", "draw", "label", "save" }) do
         if r.slowest[phase] then
             table.insert(slowest, string.format("%s %.0f", phase, r.slowest[phase] * 1000))
         end
     end
     local size, made, lost = Pins.stats()
     Log.debug(
-        "TIMING refresh [%s] filter=%s pins=%d frames=%d; longest frame in ms: %s; tracked %d, pool %d, pins made so far %d, lost %d",
+        "TIMING refresh [%s] filter=%s pins=%d frames=%d; longest frame in ms: %s; tracked %d, pool %d, pins made so far %d, lost %d, game searches %d",
         r.source, state.shown and state.category or "hidden", r.list and #r.list or 0, r.frames,
-        table.concat(slowest, ", "), Loot.trackedCount(), size, made, lost
+        table.concat(slowest, ", "), Loot.trackedCount(), size, made, lost, ActorSearch.gameCalls()
     )
 end
 

@@ -16,6 +16,7 @@ local Util = require("util")
 local Log = require("log")
 local Frame = require("frame")
 local MapService = require("map_service")
+local ActorSearch = require("actor_search")
 
 local Hooks = {}
 
@@ -83,6 +84,7 @@ local missing = {
 --- @return nil
 local function attach()
     queued = false
+    ActorSearch.attach()
     for path, callback in pairs(missing) do
         local ok, fn = pcall(StaticFindObject, path)
         if ok and Util.isValidUObject(fn) then

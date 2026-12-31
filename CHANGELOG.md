@@ -4,6 +4,10 @@ All notable changes to LootMap. Versions follow semver and match `src/scripts/ve
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-30
+
+- Opening the map is smoother: finding loot now takes a fraction of the time.
+
 ## [2.0.2] - 2026-12-30
 
 - Fixed B jumping back to Chests after you take the last item of the type you're filtering by. It now goes on to the next type.

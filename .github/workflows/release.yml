@@ -1,4 +1,4 @@
-# Build the mod zip on every published GitHub release, attach it to the release,
+# When turned on: build the mod zip on every published GitHub release, attach it to the release,
 # and (once configured) upload it to Nexus Mods as a new version of the main file
 # on https://www.nexusmods.com/intotheradiusvr/mods/614.
 #
@@ -17,9 +17,10 @@
 
 name: release
 
+# Off since 2.0.3: no runner ever picked up the 2.0.1 and 2.0.2 runs, so releases
+# are done by hand (release skill). To turn it back on, restore
+#   release: { types: [published] }
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:

@@ -41,7 +41,7 @@ Then in game: UE4SS **Restart All Mods**, or enable hot reload in `UE4SS-setting
 
 ## Release
 
-See the `release` skill (`.claude/skills/release/SKILL.md`). In short: bump `version.lua`, update `CHANGELOG.md`, `.\scripts\Package.ps1`, tag, create a GitHub release. The `release` workflow then uploads the zip to Nexus as a new version of the main file. The Nexus page description is not uploaded: paste `docs/nexus-description.txt` into the page by hand when it changes.
+See the `release` skill (`.claude/skills/release/SKILL.md`). In short: bump `version.lua`, update `CHANGELOG.md`, `.\scripts\Package.ps1`, tag, create a GitHub release. Then upload the zip to Nexus by hand (the GitHub Action is switched off). The Nexus page description is not uploaded: paste `docs/nexus-description.txt` into the page by hand when it changes.
 
 ## References
 

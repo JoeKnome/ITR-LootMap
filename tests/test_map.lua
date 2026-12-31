@@ -7,12 +7,13 @@
   never resumes stands for UE4SS 3.0.1 ending one half way, which it does when
   a member call hits a dead object and pcall can't stop.
 
-  Usage: lua tests/test_map.lua <src/scripts dir> <scratch dir> [notick]
+  Usage: lua tests/test_map.lua <src/scripts dir> <scratch dir> [notick|slow]
   With "notick" the player's tick can't be hooked, so the timer drives the mod.
+  With "slow" the engine's own actor search can't be hooked, so FindAllOf is used.
 ]]
 
 local scripts, scratch, mode = arg[1], arg[2], arg[3]
-assert(scripts and scratch, "usage: lua test_map.lua <scripts dir> <scratch dir> [notick]")
+assert(scripts and scratch, "usage: lua test_map.lua <scripts dir> <scratch dir> [notick|slow]")
 local tickHookable = mode ~= "notick"
 package.path = scripts .. "/?.lua;" .. package.path
 package.preload["paths"] = function()
@@ -70,21 +71,80 @@ local gameThread = {}
 --- Post-hook for level loads.
 local afterLoadMap
 
-function FindAllOf(name)
-  assert(not onTimerThread, "whole-game search on the timer thread")
+--- Whole-game searches with the slow FindAllOf.
+local slowSearches = 0
+--- Before and after callbacks on the engine's actor search.
+--- @type { pre: function, post: function }|nil
+local engineHook = nil
+--- Fake classes by name.
+--- @type table<string, table>
+local classes = {}
+
+--- Count a search.
+--- @return nil
+local function countSearch()
+  assert(not onTimerThread, "search on the timer thread")
   searches, searchesInFrame = searches + 1, searchesInFrame + 1
-  assert(searchesInFrame == 1, "at most one whole-game search per frame")
+  assert(searchesInFrame == 1, "at most one search per frame")
+end
+function FindAllOf(name)
+  countSearch()
+  slowSearches = slowSearches + 1
   return world[name]
+end
+
+--- The engine's actor search. Like UE4SS 3.0.1, it breaks the game if the array
+--- in the out parameter still holds something when the call returns.
+local statics = {}
+--- @param context table actor in the world to search
+--- @param class table fake class
+--- @param out table table for the out parameter
+--- @return nil
+function statics:GetAllActorsOfClass(context, class, out)
+  assert(type(context) == "table" and type(out) == "table", "every parameter is passed")
+  local list = {}
+  if class.name ~= "Note" then
+    countSearch()
+    for _, a in ipairs(world[class.name] or {}) do
+      if not a.__pendingKill and not a.__freed then list[#list + 1] = a end
+    end
+  end
+  local array = setmetatable({}, {
+    __len = function() return #list end,
+    __index = function(_, i)
+      if i == "Empty" then return function() list = {} end end
+      assert(math.type(i) == "integer" and i >= 1 and i <= #list, "array read out of bounds")
+      return list[i]
+    end,
+  })
+  if engineHook then
+    engineHook.pre(self, context, { get = function() return class end }, { get = function() return array end })
+    engineHook.post(self, context, class, { get = function() error("stale copy of the out parameter") end })
+  end
+  assert(#list == 0, "memory overwritten: the array wasn't emptied")
 end
 function FindFirstOf() error("hooks are looked up by path, not by a whole-game search") end
 function StaticFindObject(path)
   assert(not onTimerThread, "lookup on the timer thread")
+  if path == "/Script/Engine.Default__GameplayStatics" then return statics end
+  if path == "/Script/Engine.Note" then return { name = "Note", GetAddress = function() return "Note" end } end
+  if path == "/Game/ITR/BPs/Items/Containers/BPA_Stash.BPA_Stash_C" then return classes.BPA_Stash_C end
+  if path == "/Game/ITR/BPs/Items/BPA_BaseItem.BPA_BaseItem_C" then return classes.BPA_BaseItem_C end
   for loaded in pairs(inMemory) do
     if path:sub(1, #loaded + 1) == loaded .. ":" then return {} end
   end
   return nil
 end
-function RegisterHook(path, fn)
+function RegisterHook(path, fn, post)
+  if path == "/Script/Engine.GameplayStatics:GetAllActorsOfClass" then
+    assert(not engineHook, "hooked twice: " .. path)
+    assert(mode ~= "slow", "no such function")
+    engineHook = { pre = fn, post = post }
+    -- The game's own calls run the hook too.
+    fn({}, {}, {}, { get = function() error("someone else's array") end })
+    post({}, {}, {}, { get = function() error("someone else's array") end })
+    return
+  end
   assert(tickHookable or not path:find(":ReceiveTick"), "no such function")
   assert(not hooks[path], "hooked twice: " .. path)
   hooks[path] = fn
@@ -237,16 +297,13 @@ local function newMap(name)
   return map
 end
 
---- Fake classes by name.
---- @type table<string, table>
-local classes = {}
 --- A fake class, made on first use.
 --- @param name string
 --- @param parent string|nil name of its parent class
 --- @return table
 local function class(name, parent)
   if not classes[name] then
-    local c = {}
+    local c = { name = name }
     classes[name] = c
     c.GetFName = function() return { ToString = function() return name end } end
     c.GetAddress = function() return tostring(c) end
@@ -648,8 +705,9 @@ settle(200)
 open()
 assert(nested and labelText == "LootMap: Chests" and pinned() == "10", "a press during a refresh isn't lost")
 
+assert(slowSearches == (mode == "slow" and searches or 0), "FindAllOf is only the fallback; got " .. slowSearches .. " of " .. searches)
 assert(not tickHookable or timers == 0, "with the player's tick hooked, the timer thread is never used")
 
 os.remove(scratch .. "/map-config.ini")
 os.remove(scratch .. "/map-runtime.lua")
-print("PASS: test_map" .. (tickHookable and "" or " (no tick hook)"))
+print("PASS: test_map" .. (mode and " (" .. mode .. ")" or ""))

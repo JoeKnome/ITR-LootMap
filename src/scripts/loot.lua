@@ -1,17 +1,18 @@
 --[[
   Finds loot in the loaded level and decides what gets a pin.
 
-  Recipes validated in docs/exploration/loot-identification.md. Three stages,
+  Recipes validated in docs/exploration/loot-identification.md. Four stages,
   each spread over frames (call again next frame until it returns true):
-    1. Loot.search  two whole-game searches (stashes, items), one per frame,
-                    then sort the items and keep only the loot.
-    2. Loot.check   look at each kept actor: still there, lying in the zone,
+    1. Loot.search  two searches (stashes, items; actor_search.lua), one per frame.
+    2. Loot.sort    keep only the items that are loot.
+    3. Loot.check   look at each kept actor: still there, lying in the zone,
                     not carried, not inside an unopened chest.
-    3. Loot.pinsFor the pins for a filter, straight from the last check.
-  Changing the filter only needs stages 2 and 3.
+    4. Loot.pinsFor the pins for a filter, straight from the last check.
+  Changing the filter only needs stages 3 and 4.
 ]]
 
 local Util = require("util")
+local ActorSearch = require("actor_search")
 
 local Loot = {}
 
@@ -20,7 +21,7 @@ local FRAME_MS = 1
 local SORT_PER_FRAME = 60
 local CHECK_PER_FRAME = 20
 
---- Frames between the two searches, so the frames they may drop aren't in a row.
+--- Frames to wait after a slow search, so the frames two may drop aren't in a row.
 local SEARCH_GAP = 8
 
 --- Only ask the game about a stash holding an item within this distance (cm).
@@ -270,28 +271,38 @@ local function sortItem(s, actor)
     end
 end
 
---- Find the loot in the level, unless the last search is still kept. Call once
---- per frame until it returns true.
+--- Find every stash and item in the level, unless the last search is still
+--- kept. Call once per frame until it returns true.
 --- @param config table merged config
+--- @param world any an actor in the zone, such as the map
 --- @return boolean done
-function Loot.search(config)
-    if found then
+function Loot.search(config, world)
+    if found or (search and search.raw) then
         return true
     end
     if not search then
-        search = { config = config, stashes = {}, items = {}, classes = {}, next = 1, gap = SEARCH_GAP }
-        for _, stash in ipairs(Util.findAll("BPA_Stash_C")) do
+        search = { config = config, stashes = {}, items = {}, classes = {}, next = 1, gap = 0 }
+        local stashes, slow = ActorSearch.find(world, "BPA_Stash_C")
+        search.gap = slow and SEARCH_GAP or 0
+        for _, stash in ipairs(stashes) do
             table.insert(search.stashes, { actor = stash, class = nil, kind = "chests" })
         end
         return false
     end
-    if not search.raw then
-        if search.gap > 0 then
-            search.gap = search.gap - 1
-            return false
-        end
-        search.raw = Util.findAll("BPA_BaseItem_C")
+    if search.gap > 0 then
+        search.gap = search.gap - 1
         return false
+    end
+    search.raw = ActorSearch.find(world, "BPA_BaseItem_C")
+    return true
+end
+
+--- Keep the loot out of what was found. Call once per frame until it returns
+--- true.
+--- @return boolean done
+function Loot.sort()
+    if found or not search then
+        return true
     end
     local more = Util.budget(FRAME_MS, SORT_PER_FRAME)
     while search.next <= #search.raw and more() do
@@ -509,6 +520,7 @@ end
 --- @return nil
 function Loot.resetSession()
     Loot.forget()
+    ActorSearch.forget()
     openedStashIds = {}
 end
 
