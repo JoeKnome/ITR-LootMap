@@ -145,6 +145,8 @@ Only the load line (`[LootMap] vX.Y.Z loaded successfully`) and config warnings 
 - Migration: a 1.x `config.lua` with `pinScale = 0.8`, white chests and `debugLogs = true` became `config.ini` with those values (`config migrated` in the log), the old file became `config.lua.old`, and pins were larger with white chests (user check). The B-button cycle and filter label worked as before.
 - Warnings: `gunsColor = red` and a misspelled `artifactColor` each printed an always-on `[LootMap] WARNING: config.ini line N: ...`, and both pin types kept their default colors (user check).
 
+**In-game check, 2026-12-31, v2.1.0 (passed):** Joey's 2.0.0 `config.ini` got the new chest color and the four missing collectibles settings on the first launch, and nothing else in it changed (compared with a copy); `runtime.lua` got `defaults = 1`. No warnings.
+
 ### Runtime settings (mod-owned)
 
 Persisted visibility state written by the mod when the player uses ThumbUp. Kept **separate** from config so hand-edited defaults are not clobbered.
