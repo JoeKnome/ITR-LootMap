@@ -3,7 +3,8 @@
 
   The zip ships no config file. On first load, when config.ini is missing,
   the mod writes a commented default file, so later updates never overwrite
-  the player's settings. If a config.lua from LootMap 1.x is still there, its
+  the player's settings. A player setting that an existing file lacks (a new
+  one after an update) is added to it at its default. If a config.lua from LootMap 1.x is still there, its
   values are carried into the new file and the old file is renamed to
   config.lua.old.
 
@@ -19,14 +20,14 @@ local Ini = require("ini")
 
 local ConfigStore = {}
 
---- Canonical cycle / config key order for loot kinds (B-button filter cycle).
---- Large ammo crates are not a cycle step; they show with Guns and All.
+--- Filter categories in the order the B button steps through them. What each
+--- one shows is in visibility.lua.
 --- @type string[]
-local TYPE_ORDER = { "chests", "guns", "valuables", "artifacts" }
+local TYPE_ORDER = { "chests", "guns", "valuables", "artifacts", "collectibles" }
 
 --- Every pin kind, in the order the config file lists them.
 --- @type string[]
-local FILE_TYPES = { "chests", "guns", "ammoCrates", "valuables", "artifacts" }
+local FILE_TYPES = { "chests", "guns", "ammoCrates", "valuables", "artifacts", "lore", "decorations" }
 
 --- Built-in defaults when config.ini is missing or incomplete.
 --- debugLogs and filterLabel are not in the generated file; they're read if present.
@@ -43,6 +44,8 @@ local HARD_DEFAULTS = {
         ammoCrates = { enabled = true, color = { R = 64, G = 224, B = 208 } }, -- turquoise
         valuables = { enabled = true, color = { R = 3, G = 144, B = 48 } }, -- emerald green
         artifacts = { enabled = true, color = { R = 146, G = 22, B = 223 } }, -- grape purple
+        lore = { enabled = false, color = { R = 255, G = 220, B = 0 } }, -- yellow
+        decorations = { enabled = false, color = { R = 255, G = 0, B = 60 } }, -- hot pink
     },
 }
 
@@ -89,6 +92,86 @@ local function num(n)
     return string.format("%g", n)
 end
 
+--- One type's on/off line.
+--- @param s table settings as returned by defaults()
+--- @param key string pin kind
+--- @return string
+local function toggleLine(s, key)
+    return key .. " = " .. tostring(s.types[key].enabled)
+end
+
+--- One type's color line.
+--- @param s table settings as returned by defaults()
+--- @param key string pin kind
+--- @return string
+local function colorLine(s, key)
+    local c = s.types[key].color
+    return string.format("%sColor = %d, %d, %d", key, c.R, c.G, c.B)
+end
+
+--- Player settings as written to config.ini: sections of a comment and its
+--- settings. A setting that an existing file lacks is added to it, so a new one
+--- needs an entry here (plus KNOWN_KEYS and its parsing; types have both).
+--- @type { comment: string[], settings: { key: string, line: fun(s: table): string }[] }[]
+local SECTIONS = {
+    {
+        comment = { "; Size of the loot pins on the map. Default 0.4; raise it for bigger pins." },
+        settings = { { key = "pinScale", line = function(s) return "pinScale = " .. num(s.pinScale) end } },
+    },
+    {
+        comment = {
+            "; Which loot gets pins. Set a type to false to hide its pins and skip it",
+            "; when you press B on the map. Large ammo crates show with Guns and All.",
+        },
+        settings = {},
+    },
+    {
+        comment = {
+            "; Collectibles are off by default. Set them to true to get their pins, and",
+            "; a Collectibles step when you press B on the map.",
+            "; lore: notes and cassette tapes.",
+            "; decorations: collectible paintings, Pecho toys and pure white objects.",
+        },
+        settings = {},
+    },
+    {
+        comment = { "; Pin colors as red, green, blue, each from 0 to 255." },
+        settings = {},
+    },
+}
+for _, key in ipairs(FILE_TYPES) do
+    local toggles = SECTIONS[(key == "lore" or key == "decorations") and 3 or 2].settings
+    table.insert(toggles, { key = key, line = function(s) return toggleLine(s, key) end })
+    table.insert(SECTIONS[4].settings, { key = key .. "Color", line = function(s) return colorLine(s, key) end })
+end
+
+--- Lines for the sections' settings, each section after a blank line. Sections
+--- with nothing to write are left out.
+--- @param s table settings as returned by defaults()
+--- @param wanted (fun(key: string): boolean)|nil which settings; nil for all
+--- @return string[] lines
+--- @return string[] keys the settings written
+local function sectionLines(s, wanted)
+    local lines, keys = {}, {}
+    for _, section in ipairs(SECTIONS) do
+        local started = false
+        for _, setting in ipairs(section.settings) do
+            if not wanted or wanted(setting.key) then
+                if not started then
+                    started = true
+                    table.insert(lines, "")
+                    for _, comment in ipairs(section.comment) do
+                        table.insert(lines, comment)
+                    end
+                end
+                table.insert(lines, setting.line(s))
+                table.insert(keys, setting.key)
+            end
+        end
+    end
+    return lines, keys
+end
+
 --- Render config.ini text for the given settings. Player settings always;
 --- debugLogs and filterLabel only when they differ from the defaults (migration).
 --- @param s table settings as returned by defaults()
@@ -98,21 +181,9 @@ function ConfigStore.renderText(s)
         "; LootMap settings",
         "; Change a value, save, then restart the game.",
         "; Delete this file to get the defaults back.",
-        "",
-        "; Size of the loot pins on the map. Default 0.4; raise it for bigger pins.",
-        "pinScale = " .. num(s.pinScale),
-        "",
-        "; Which loot gets pins. Set a type to false to hide its pins and skip it",
-        "; when you press B on the map. Large ammo crates show with Guns and All.",
     }
-    for _, key in ipairs(FILE_TYPES) do
-        table.insert(lines, key .. " = " .. tostring(s.types[key].enabled))
-    end
-    table.insert(lines, "")
-    table.insert(lines, "; Pin colors as red, green, blue, each from 0 to 255.")
-    for _, key in ipairs(FILE_TYPES) do
-        local c = s.types[key].color
-        table.insert(lines, string.format("%sColor = %d, %d, %d", key, c.R, c.G, c.B))
+    for _, line in ipairs((sectionLines(s))) do
+        table.insert(lines, line)
     end
     local extra = {}
     if s.debugLogs ~= HARD_DEFAULTS.debugLogs then
@@ -336,14 +407,53 @@ local function writeFile(path, text)
     return true, nil
 end
 
+--- Add the player settings an existing config.ini doesn't have, at their
+--- defaults. Only appends, so what the player wrote can't be lost. Without write
+--- access nothing changes and the defaults apply anyway.
+--- One that is there on a line that can't be read (no =) doesn't count as
+--- missing: once the player fixes that line, an added one would override it.
+--- @param path string filesystem path
+--- @param text string its current contents
+--- @return string[] added names of the settings written
+local function addMissing(path, text)
+    if text:find("\0", 1, true) then
+        return {} -- saved as UTF-16: plain text would garble it
+    end
+    local present = {}
+    for lower in pairs((Ini.parse(text))) do
+        present[lower] = true
+    end
+    for line in text:gsub("^\239\187\191", ""):gmatch("[^\r\n]+") do
+        local word = line:match("^%s*([%w_]+)")
+        if word then
+            present[word:lower()] = true
+        end
+    end
+    local lines, keys = sectionLines(defaults(), function(key)
+        return not present[key:lower()]
+    end)
+    if #keys == 0 then
+        return {}
+    end
+    local newline = (text:find("\r\n", 1, true) or not text:find("\n", 1, true)) and "\r\n" or "\n"
+    local f = io.open(path, "ab")
+    if not f then
+        return {}
+    end
+    local lead = (text == "" or text:sub(-1) == "\n") and "" or newline
+    local ok = f:write(lead .. table.concat(lines, newline) .. newline)
+    return f:close() and ok and keys or {}
+end
+
 --- Load config.ini (creating it when missing, from a 1.x config.lua if one is
---- there); always returns a complete config table. Does not log; call
+--- there, and adding player settings it lacks); always returns a complete config table. Does not log; call
 --- ConfigStore.logStatus after Log.setEnabled.
---- @return table config with pinScale, debugLogs, filterLabel, types, typeOrder, configPath, status ("loaded"|"created"|"migrated"|"missing"), warnings
+--- @return table config with pinScale, debugLogs, filterLabel, types, typeOrder, configPath, status ("loaded"|"created"|"migrated"|"missing"), added (names of settings added to the file), warnings
 function ConfigStore.load()
     local cfg = defaults()
     cfg.configPath = Paths.configFile()
     cfg.status = "loaded"
+    cfg.added = {}
     cfg.warnings = {}
     cfg.typeOrder = TYPE_ORDER
 
@@ -369,6 +479,8 @@ function ConfigStore.load()
         else
             cfg.status = "created"
         end
+    else
+        cfg.added = addMissing(cfg.configPath, text)
     end
 
     ConfigStore.applyText(cfg, text, cfg.warnings)
@@ -384,6 +496,9 @@ function ConfigStore.logStatus(cfg)
         Log.always("WARNING: %s", warning)
     end
     Log.debug("config %s: %s", tostring(cfg.status), tostring(cfg.configPath))
+    if #cfg.added > 0 then
+        Log.debug("config.ini: added %s", table.concat(cfg.added, ", "))
+    end
     Log.debug("pinScale=%s filterLabel=%s,%s", num(cfg.pinScale), num(cfg.filterLabel.x), num(cfg.filterLabel.y))
 end
 

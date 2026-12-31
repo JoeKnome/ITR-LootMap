@@ -4,6 +4,11 @@ All notable changes to LootMap. Versions follow semver and match `src/scripts/ve
 
 ## [Unreleased]
 
+- New optional Collectibles pins, off by default. Turn them on in config.ini with lore = true (notes and cassette tapes) and decorations = true (collectible paintings, Pecho toys and pure white objects).
+- Collectibles get their own step when you press B on the map, and their own pin colors: yellow for lore, pink for decorations.
+- Pecho toys now count as decorations instead of valuables.
+- If your config.ini is missing a setting, it's added automatically. Your own values stay as they are.
+
 ## [2.0.3] - 2026-12-30
 
 - Opening the map is smoother: finding loot now takes a fraction of the time.

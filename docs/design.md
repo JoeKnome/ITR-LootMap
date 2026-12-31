@@ -8,10 +8,10 @@ Exploration notes (historical): `docs/exploration/`.
 
 ## 1. Overview
 
-While the player has the **local** level map open **in a Radius zone** (not the hub), the mod shows map pins for nearby loot of four kinds: **chests**, **guns**, **valuables**, and **artifacts**—with **large ammo crates** included as a **guns** subtype (turquoise ring, not a fifth ThumbUp cycle kind). Pins update from the currently loaded world only (no off-level / wall-map scanning).
+While the player has the **local** level map open **in a Radius zone** (not the hub), the mod shows map pins for nearby loot of four kinds: **chests**, **guns**, **valuables**, and **artifacts**—with **large ammo crates** included as a **guns** subtype (turquoise ring, not a fifth ThumbUp cycle kind). Optional **collectibles** (lore and decorations, off by default) are a fifth filter step. Pins update from the currently loaded world only (no off-level / wall-map scanning).
 
 - Opening a chest or picking up a loot item **clears** that item’s pin on the next refresh.
-- **ThumbUp** (the **B** button on most controllers, the same button as safety/fire select on guns) on the handheld map cycles which pin types are visible (one forward cycle across the four kinds + Hidden).
+- **ThumbUp** (the **B** button on most controllers, the same button as safety/fire select on guns) on the handheld map cycles which pin types are visible (one forward cycle across the enabled categories + Hidden).
 - A paper-map filter label shows `LootMap: <Category>` (or `LootMap: Hidden`).
 - A **config file** exposes defaults and per-type enablement/colors for player adjustment.
 - **Runtime visibility** (shown/hidden, current category) persists across sessions in a **separate** save from config.
@@ -46,6 +46,8 @@ Authoring values are 8-bit RGB. Unreal tints use normalized `0–1` channels (`R
 | Ammo crates (guns subtype) | Turquoise | `64, 224, 208` | `(0.251, 0.878, 0.816, 1)` |
 | Valuables | Emerald green | `3, 144, 48` | `(0.012, 0.565, 0.188, 1)` |
 | Artifacts | Grape purple | `146, 22, 223` | `(0.573, 0.086, 0.875, 1)` |
+| Lore (collectibles) | Yellow | `255, 220, 0` | `(1.000, 0.863, 0.000, 1)` |
+| Decorations (collectibles) | Hot pink | `255, 0, 60` | `(1.000, 0.000, 0.235, 1)` |
 
 Colors are applied per pin via the marker widget image tint. Config may override each type’s color. Tint is a direct RGB→linear multiply (no baked-tint compensation).
 
@@ -72,7 +74,7 @@ A short category label sits on the paper map surface (same space as pins):
 | Property | Value |
 | --- | --- |
 | Marker | `EMapMarker.GatePosition` via `CreateMarker` (`Setup` for text) |
-| Text | `LootMap: All` / `Chests` / `Guns` / `Valuables` / `Artifacts` / `Hidden` |
+| Text | `LootMap: All` / `Chests` / `Guns` / `Valuables` / `Artifacts` / `Collectibles` / `Hidden` |
 | Color | Stock black (Gate/Hint text color APIs are visual no-ops) |
 | Alignment | Stock center justification |
 | Scale | `0.04` (fixed in code) |
@@ -100,7 +102,7 @@ Hide is a step in that cycle (category remembered while hidden).
 - **Shown + all** — every config-enabled type.
 - **Shown + single** — exactly one type in the cycle order.
 
-**Cycle order** (forward): All → Chests → Guns → Valuables → Artifacts → Hidden → (wrap).  
+**Cycle order** (forward): All → Chests → Guns → Valuables → Artifacts → Collectibles → Hidden → (wrap).  
 Disabled types in config are skipped. Kinds with **zero** instances on the current map are skipped for that gesture (checked again at each press; enabled large ammo crates count toward keeping the `Guns` step present).
 
 ### Map open / tab
@@ -121,6 +123,7 @@ Static preferences in a flat `key = value` file the player edits in Notepad. The
 | --- | --- | --- |
 | `pinScale` | `UpdateMarker` ScaleMultiplier for loot pins (must be above 0) | **0.4** |
 | `chests`, `guns`, `ammoCrates`, `valuables`, `artifacts` | Include type in population and cycle (`true`/`false`, also yes/no/on/off/1/0) | **all true** |
+| `lore`, `decorations` | Collectibles: include in population; either one adds the Collectibles step (v2.1.0) | **false** (both **true** in `dev/config.ini`) |
 | `<type>Color` | RGB as three whole numbers 0-255 (`255, 114, 33`; commas, spaces or parentheses) | Colors in §2 |
 | `debugLogs` | Verbose UE4SS console logging (not in the generated file) | **false**; **true** in `dev/config.ini` |
 | `filterLabelX` / `filterLabelY` | Paper-local label position, +X up, +Y right (not in the generated file) | `-39` / `35` |
@@ -128,6 +131,8 @@ Static preferences in a flat `key = value` file the player edits in Notepad. The
 A missing key or empty value uses the default silently. An unusable value, an unknown key (likely a typo, including the removed 1.x `pinsDefaultShown`) or an unreadable line uses the default and prints an always-on `[LootMap] WARNING: config.ini line N: ...` naming the key and value.
 
 `ammoCrates` is configurable for enabled and color alongside the four main kinds, but is **not** a ThumbUp cycle step: crate pins are drawn with **Guns** and **All** (when `guns` and `ammoCrates` are both true), and the filter label remains `LootMap: Guns`.
+
+**Missing settings (v2.1.0):** a player setting that an existing `config.ini` lacks is appended with its comment at its default, like in the other mods. Nothing the player wrote is changed; a setting on an unreadable line doesn't count as missing, and a UTF-16 or read-only file is left as it is.
 
 **Migration from 1.x:** LootMap 1.x shipped `config.lua` (a Lua table). When `config.ini` is missing and a `config.lua` exists, the mod runs it in an empty environment (no access to `os`, `io` or game functions), carries `pinScale`, `types.*.enabled`/`color`, and non-default `debugLogs`/`filterLabel` into the new `config.ini`, then renames the old file to `config.lua.old`. An unreadable `config.lua` gives defaults plus a warning. `pinsDefaultShown` is dropped.
 

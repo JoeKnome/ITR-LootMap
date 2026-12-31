@@ -59,6 +59,7 @@ function RuntimeStore.load()
             and category ~= "guns"
             and category ~= "valuables"
             and category ~= "artifacts"
+            and category ~= "collectibles"
         then
             category = "all"
         end

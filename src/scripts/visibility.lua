@@ -2,8 +2,8 @@
   Visibility state machine.
 
   ThumbUp advances a single forward cycle: all → each present kind → hidden → wrap.
-  Active pin kinds expand "guns" to include enabled guns subtypes (e.g. ammoCrates)
-  without adding extra ThumbUp cycle steps.
+  Most categories show one pin kind; Guns includes large ammo crates, and
+  Collectibles is lore and decorations.
 ]]
 
 local Visibility = {}
@@ -11,46 +11,67 @@ local Visibility = {}
 --- Sentinel key in the cycle sequence meaning "pins hidden".
 local HIDE_SENTINEL = "__hidden__"
 
---- List config-enabled loot kind keys in canonical order.
---- @param config table merged config with types + typeOrder
---- @return string[] enabled kind keys
-local function enabledTypes(config)
+--- Pin kinds each filter category shows. Others show the kind of the same name.
+--- @type table<string, string[]>
+local KINDS_IN = {
+    guns = { "guns", "ammoCrates" },
+    collectibles = { "lore", "decorations" },
+}
+
+--- The category of each kind that isn't its own.
+--- @type table<string, string>
+local CATEGORY_OF = {}
+for category, kinds in pairs(KINDS_IN) do
+    for _, kind in ipairs(kinds) do
+        CATEGORY_OF[kind] = category
+    end
+end
+
+--- Whether a pin kind is switched on in the config. Large ammo crates go with
+--- the guns.
+--- @param config table merged config
+--- @param kind string
+--- @return boolean
+function Visibility.kindEnabled(config, kind)
+    if kind == "ammoCrates" and not config.types.guns.enabled then
+        return false
+    end
+    local t = config.types[kind]
+    return t ~= nil and t.enabled == true
+end
+
+--- The filter category that shows a pin kind.
+--- @param kind string
+--- @return string
+function Visibility.categoryOf(kind)
+    return CATEGORY_OF[kind] or kind
+end
+
+--- The switched-on pin kinds of a category; none means it isn't a filter step.
+--- @param config table merged config
+--- @param category string
+--- @return string[]
+local function enabledKinds(config, category)
     local list = {}
-    for _, key in ipairs(config.typeOrder) do
-        local t = config.types[key]
-        if t and t.enabled then
-            table.insert(list, key)
+    for _, kind in ipairs(KINDS_IN[category] or { category }) do
+        if Visibility.kindEnabled(config, kind) then
+            table.insert(list, kind)
         end
     end
     return list
 end
 
---- Append guns subtypes (ammoCrates) when guns is present and subtype enabled.
---- Preserves order; does not duplicate keys.
+--- Go back to All if the remembered filter is switched off in the config.
 --- @param config table merged config
---- @param keys string[] base active kinds
---- @return string[] keys possibly including ammoCrates
-local function expandGunSubtypes(config, keys)
-    local out = {}
-    local seen = {}
-    for _, key in ipairs(keys) do
-        if not seen[key] then
-            table.insert(out, key)
-            seen[key] = true
-        end
-        if key == "guns" then
-            local t = config.types and config.types.ammoCrates
-            if t and t.enabled and not seen.ammoCrates then
-                table.insert(out, "ammoCrates")
-                seen.ammoCrates = true
-            end
-        end
+--- @param state { shown: boolean, category: string } mutated in place
+--- @return nil
+function Visibility.dropDisabled(config, state)
+    if state.category ~= "all" and #enabledKinds(config, state.category) == 0 then
+        state.category = "all"
     end
-    return out
 end
 
 --- Kinds that should be drawn for the current visibility state.
---- Expands "guns" to include enabled guns subtypes (e.g. "ammoCrates").
 --- @param config table merged config
 --- @param state { shown: boolean, category: string }
 --- @return string[] kind keys (empty when hidden)
@@ -58,27 +79,32 @@ function Visibility.activeTypes(config, state)
     if not state.shown then
         return {}
     end
-    local enabled = enabledTypes(config)
-    if state.category == "all" then
-        return expandGunSubtypes(config, enabled)
-    end
-    for _, key in ipairs(enabled) do
-        if key == state.category then
-            return expandGunSubtypes(config, { key })
+    if state.category ~= "all" then
+        local kinds = enabledKinds(config, state.category)
+        if #kinds > 0 then
+            return kinds
         end
     end
-    return expandGunSubtypes(config, enabled)
+    local all = {}
+    for _, category in ipairs(config.typeOrder) do
+        for _, kind in ipairs(enabledKinds(config, category)) do
+            table.insert(all, kind)
+        end
+    end
+    return all
 end
 
 --- Advance one step: all → each kind in the zone → hidden → all. Mutates state.
 --- @param config table merged config
 --- @param state { shown: boolean, category: string } mutated in place
---- @param presentKinds table<string, boolean>|nil kinds in the zone; others are skipped. nil keeps every enabled kind
+--- @param presentKinds table<string, boolean>|nil categories in the zone; others are skipped. nil keeps every enabled one
 --- @return { shown: boolean, category: string } same state table
 function Visibility.cycleForward(config, state, presentKinds)
     local steps = { "all" }
-    for _, key in ipairs(enabledTypes(config)) do
-        table.insert(steps, key)
+    for _, category in ipairs(config.typeOrder) do
+        if #enabledKinds(config, category) > 0 then
+            table.insert(steps, category)
+        end
     end
     table.insert(steps, HIDE_SENTINEL)
 

@@ -9,7 +9,8 @@ LootMap puts colored pins on your handheld local map for the loot around you: ch
 [*][b]Large ammo crates[/b]: the big crates of ammo, shown together with Guns. Small ammo boxes and magazines don't get pins.
 [*][b]Valuables[/b]: sell-only loot such as cameras and documents.
 [*][b]Artifacts[/b]: artifacts in anomaly fields, including ones your detector hasn't found yet. Mission artifacts are left off.
-[*][b]Filter with the B button[/b]: while holding the map, press [b]B[/b] (the same button as safety/fire select on guns) to step through [b]All, Chests, Guns, Valuables, Artifacts, Hidden[/b]. A label on the map shows the current filter, and it's remembered between sessions. Types with nothing nearby are skipped.
+[*][b]Collectibles (optional, off by default)[/b]: notes and cassette tapes, plus decorations for your base: collectible paintings, Pecho toys and pure white objects. Turn them on in the settings.
+[*][b]Filter with the B button[/b]: while holding the map, press [b]B[/b] (the same button as safety/fire select on guns) to step through [b]All, Chests, Guns, Valuables, Artifacts, Hidden[/b], with Collectibles after Artifacts if you turned them on. A label on the map shows the current filter, and it's remembered between sessions. Types with nothing nearby are skipped.
 [*][b]Always current[/b]: pins refresh each time you open the map or press B, so opened chests and loot you took drop off. They also refresh after a tide.
 [*]Your usual map markers, like missions and gates, still show as normal.
 [/list]
@@ -21,6 +22,8 @@ LootMap puts colored pins on your handheld local map for the loot around you: ch
 [*][color=#40e0d0][b]Large ammo crates[/b][/color]: turquoise
 [*][color=#039030][b]Valuables[/b][/color]: green
 [*][color=#9216df][b]Artifacts[/b][/color]: purple
+[*][color=#ffdc00][b]Lore[/b][/color]: yellow
+[*][color=#ff003c][b]Decorations[/b][/color]: pink
 [/list]
 
 [size=5][b]Settings[/b][/size]
@@ -28,6 +31,7 @@ After the first launch with the mod installed, open [b]LootMap\config.ini[/b] (i
 [list]
 [*][b]pinScale = 0.4[/b]: pin size. Raise it for bigger pins.
 [*][b]chests = true[/b]: set to false to hide chest pins and skip Chests when you press B. The same goes for [b]guns[/b], [b]ammoCrates[/b], [b]valuables[/b] and [b]artifacts[/b].
+[*][b]lore = false[/b] and [b]decorations = false[/b]: set to true to get pins for collectibles. They show under Collectibles when you press B.
 [*][b]chestsColor = 255, 114, 33[/b]: pin color as red, green, blue, each from 0 to 255. Each type has its own color setting.
 [/list]
 To go back to the defaults, delete config.ini and the mod makes a fresh one next launch.
@@ -44,7 +48,7 @@ LootMap doesn't replace any game files, so there are [b]no known conflicts[/b] w
 [size=5][b]Installation[/b][/size]
 [b]Vortex:[/b] install UE4SS For ITR1, then install this mod and deploy.
 [b]Manual:[/b] copy the [b]LootMap[/b] folder into [b]IntoTheRadius\Content\Paks\LuaMods\[/b]. If [b]LuaMods\mods.txt[/b] exists, add the line [b]LootMap : 1[/b].
-On launch, the UE4SS console shows [b][LootMap] v2.0.3 loaded successfully[/b].
+On launch, the UE4SS console shows [b][LootMap] v2.1.0 loaded successfully[/b].
 
 [size=5][b]Uninstall[/b][/size]
 Remove the mod in Vortex, or delete the [b]LootMap[/b] folder and its mods.txt line.
