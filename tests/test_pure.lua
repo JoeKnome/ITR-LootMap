@@ -197,6 +197,35 @@ assert(not read(cfgPath):find("\r", 1, true), "LF kept")
 cfg = loadText("\255\254p\0i\0n\0")
 assert(#cfg.added == 0 and read(cfgPath) == "\255\254p\0i\0n\0", "a UTF-16 file is left alone")
 
+-- load: values that are still an old default
+local v203 = table.concat({ "; mine", "pinScale = 0.4", "chests = true", "guns = true", "ammoCrates = true",
+  "valuables = true", "artifacts = true", "lore = false", "decorations = false", "%s", "gunsColor = 5, 33, 248",
+  "ammoCratesColor = 64, 224, 208", "valuablesColor = 3, 144, 48", "artifactsColor = 146, 22, 223",
+  "loreColor = 1, 2, 3", "decorationsColor = 4, 5, 6", "" }, "\r\n")
+for before, after in pairs({
+  ["chestsColor = 255, 114, 33"] = "chestsColor = 255, 70, 8",
+  ["  CHESTSCOLOR=(255 114 33)  ; my note 255, 114, 33"] = "  CHESTSCOLOR=255, 70, 8  ; my note 255, 114, 33",
+  ['chestsColor = "255,114,33"'] = 'chestsColor = "255, 70, 8"',
+}) do
+  cfg = loadText(v203:format(before))
+  color(cfg.types.chests.color, 255, 70, 8, "old default replaced: " .. before)
+  assert(read(cfgPath) == v203:format(after), "only the value changes: " .. before)
+  assert(cfg.updated[1] == "chestsColor" and #cfg.updated == 1 and #cfg.added == 0 and #cfg.warnings == 0, "reported")
+  assert(cfg.defaults == C.DEFAULTS_REVISION, "up to date")
+end
+for _, line in ipairs({ "chestsColor = 255, 114, 34", "chestsColor = 255, 70, 8", "chestsColor = red", "chestsColor =" }) do
+  cfg = loadText(v203:format(line))
+  assert(read(cfgPath) == v203:format(line) and #cfg.updated == 0, "left alone: " .. line)
+end
+write(cfgPath, v203:format("chestsColor = 255, 114, 33"))
+cfg = C.load(C.DEFAULTS_REVISION)
+color(cfg.types.chests.color, 255, 114, 33, "going back to the old color later is the player's choice")
+assert(read(cfgPath) == v203:format("chestsColor = 255, 114, 33"), "and stays in the file")
+cfg = loadText("chestsColor = 255, 114, 33")
+color(cfg.types.chests.color, 255, 70, 8, "replaced")
+assert(#cfg.added == 14, "and missing settings are added in the same load, got " .. #cfg.added)
+assert(read(cfgPath):find("^chestsColor = 255, 70, 8\r\n"), "both changes are in the file")
+
 -- migration from a 1.x config.lua
 clean()
 write(legacyPath, [[
@@ -235,6 +264,12 @@ migrated = read(cfgPath)
 assert(migrated:find("debugLogs = true", 1, true), "non-default debugLogs written")
 assert(migrated:find("filterLabelX = -10", 1, true) and migrated:find("filterLabelY = 5", 1, true), "moved label written")
 assert(cfg.debugLogs == true and cfg.filterLabel.x == -10, "hidden keys applied")
+
+clean()
+write(legacyPath, "return { types = { chests = { enabled = true, color = { R = 255, G = 114, B = 33 } } } }")
+cfg = C.load()
+color(cfg.types.chests.color, 255, 70, 8, "an old default in config.lua isn't carried over")
+assert(read(cfgPath) == C.DEFAULT_TEXT, "so nothing was customized")
 
 clean()
 write(legacyPath, "return { this is not lua")
@@ -321,7 +356,11 @@ local st = R.load()
 assert(st.shown and st.category == "all", "first run: shown on All")
 assert(R.save({ shown = false, category = "guns" }), "saved")
 st = R.load()
-assert(st.shown == false and st.category == "guns", "filter remembered")
+assert(st.shown == false and st.category == "guns" and st.defaults == 0, "filter remembered")
+R.save({ shown = true, category = "guns", defaults = 1 })
+assert(R.load().defaults == 1, "defaults revision remembered")
+write(runtimePath, "return { shown = false, category = 'guns' }")
+assert(R.load().defaults == 0 and R.load().category == "guns", "a file from 2.0.3 reads as before")
 R.save({ shown = true, category = "collectibles" })
 assert(R.load().category == "collectibles", "collectibles filter remembered")
 write(runtimePath, "return { shown = true, category = 'nonsense' }")

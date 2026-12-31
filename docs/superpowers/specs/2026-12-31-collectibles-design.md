@@ -14,7 +14,7 @@ Asked for by Joey, 2026-12-31.
 
 **Cost:** no extra search. While off, a collectible is dropped by the class lookup that every item already goes through.
 
-**Colors:** the tint is linear, so the game shows it lighter than its RGB value (orange looks peach, purple looks orchid). Both kinds are in the yellow family, because pins of one category share a color family, like guns and ammo crates (Joey, after the first in-game check; decorations were hot pink there). In the same step the lore yellow lost a little saturation, and the chest orange became stronger and slightly redder to keep them apart. An existing `config.ini` keeps the chest color written in it.
+**Colors:** the tint is linear, so the game shows it lighter than its RGB value (orange looks peach, purple looks orchid). Both kinds are in the yellow family, because pins of one category share a color family, like guns and ammo crates (Joey, after the first in-game check; decorations were hot pink there). In the same step the lore yellow lost a little saturation, and the chest orange became stronger and slightly redder to keep them apart. An existing `config.ini` with the old default chest color moves to the new one once (design.md §5).
 
 **Approaches considered:** matching `ItemTypeTag` prefixes works too, but needs a tag read per item on every search; class names are looked up once per class. A separate B step for each kind would make the cycle longer for two rarely used filters.
 

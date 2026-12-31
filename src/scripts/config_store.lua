@@ -4,7 +4,8 @@
   The zip ships no config file. On first load, when config.ini is missing,
   the mod writes a commented default file, so later updates never overwrite
   the player's settings. A player setting that an existing file lacks (a new
-  one after an update) is added to it at its default. If a config.lua from LootMap 1.x is still there, its
+  one after an update) is added to it at its default, and a value that is still
+  the default of an earlier version is replaced by the new default, once. If a config.lua from LootMap 1.x is still there, its
   values are carried into the new file and the old file is renamed to
   config.lua.old.
 
@@ -48,6 +49,19 @@ local HARD_DEFAULTS = {
         decorations = { enabled = false, color = { R = 150, G = 95, B = 8 } }, -- dijon mustard
     },
 }
+
+--- Player settings whose default changed: the value that earlier releases wrote
+--- to config.ini. When a default changes, add its old value here with the next
+--- revision number.
+--- @type { revision: integer, key: string, old: string }[]
+local CHANGED_DEFAULTS = {
+    { revision = 1, key = "chestsColor", old = "255, 114, 33" }, -- until 2.0.3
+}
+
+--- Latest revision of the defaults. runtime.lua remembers which one a config.ini
+--- has been brought up to, so a player can go back to an old default for good.
+--- @type integer
+ConfigStore.DEFAULTS_REVISION = CHANGED_DEFAULTS[#CHANGED_DEFAULTS].revision
 
 --- Recognised settings, by lowercased name.
 --- @type table<string, boolean>
@@ -445,15 +459,65 @@ local function addMissing(path, text)
     return f:close() and ok and keys or {}
 end
 
+--- Whether two values of a setting mean the same, however they are written.
+--- @param a string
+--- @param b string
+--- @return boolean
+local function sameValue(a, b)
+    local x, y = ConfigStore.parseColor(a), ConfigStore.parseColor(b)
+    if x and y then
+        return x.R == y.R and x.G == y.G and x.B == y.B
+    end
+    local m, n = tonumber(a), tonumber(b)
+    return a:lower() == b:lower() or (m ~= nil and m == n)
+end
+
+--- Replace values that are still the default of an earlier version: the player
+--- never changed those. Only the value itself changes, not the rest of its line.
+--- @param text string config.ini contents
+--- @param seen integer defaults revision the file is up to
+--- @return string text
+--- @return string[] updated names of the settings replaced
+local function replaceOldDefaults(text, seen)
+    local entries = Ini.parse(text)
+    local new = {}
+    for _, section in ipairs(SECTIONS) do
+        for _, setting in ipairs(section.settings) do
+            new[setting.key] = setting.line(defaults()):match("= (.*)$")
+        end
+    end
+    local updated = {}
+    for _, change in ipairs(CHANGED_DEFAULTS) do
+        local entry = entries[change.key:lower()]
+        if change.revision > seen and entry and sameValue(entry.value, change.old) then
+            local lineNo = 0
+            text = text:gsub("[^\n]*\n?", function(line)
+                lineNo = lineNo + 1
+                if lineNo ~= entry.line then
+                    return nil
+                end
+                local from, to = line:find(entry.value, line:find("=", 1, true) + 1, true)
+                return line:sub(1, from - 1) .. new[change.key] .. line:sub(to + 1)
+            end)
+            entry.value = new[change.key] -- it may have changed more than once
+            table.insert(updated, change.key)
+        end
+    end
+    return text, updated
+end
+
 --- Load config.ini (creating it when missing, from a 1.x config.lua if one is
---- there, and adding player settings it lacks); always returns a complete config table. Does not log; call
+--- there, adding player settings it lacks and replacing old defaults); always returns a complete config table. Does not log; call
 --- ConfigStore.logStatus after Log.setEnabled.
---- @return table config with pinScale, debugLogs, filterLabel, types, typeOrder, configPath, status ("loaded"|"created"|"migrated"|"missing"), added (names of settings added to the file), warnings
-function ConfigStore.load()
+--- @param seen integer|nil defaults revision the file is up to, from runtime.lua
+--- @return table config with pinScale, debugLogs, filterLabel, types, typeOrder, configPath, status ("loaded"|"created"|"migrated"|"missing"), added and updated (names of settings added to the file, or moved to a new default), defaults (revision the file is up to now), warnings
+function ConfigStore.load(seen)
     local cfg = defaults()
     cfg.configPath = Paths.configFile()
     cfg.status = "loaded"
-    cfg.added = {}
+    cfg.added, cfg.updated = {}, {}
+    cfg.defaults = ConfigStore.DEFAULTS_REVISION
+    seen = seen or 0
     cfg.warnings = {}
     cfg.typeOrder = TYPE_ORDER
 
@@ -462,7 +526,7 @@ function ConfigStore.load()
         local legacyPath = Paths.legacyConfigFile()
         local legacyText = readFile(legacyPath)
         local legacy = legacyText and ConfigStore.settingsFromLegacy(legacyText)
-        text = ConfigStore.renderText(legacy or defaults())
+        text, cfg.updated = replaceOldDefaults(ConfigStore.renderText(legacy or defaults()), 0)
         local written, err = writeFile(cfg.configPath, text)
         if not written then
             cfg.status = "missing"
@@ -480,6 +544,10 @@ function ConfigStore.load()
             cfg.status = "created"
         end
     else
+        text, cfg.updated = replaceOldDefaults(text, seen)
+        if #cfg.updated > 0 and not writeFile(cfg.configPath, text) then
+            cfg.defaults = seen -- can't be written: try again next time
+        end
         cfg.added = addMissing(cfg.configPath, text)
     end
 
@@ -498,6 +566,9 @@ function ConfigStore.logStatus(cfg)
     Log.debug("config %s: %s", tostring(cfg.status), tostring(cfg.configPath))
     if #cfg.added > 0 then
         Log.debug("config.ini: added %s", table.concat(cfg.added, ", "))
+    end
+    if #cfg.updated > 0 then
+        Log.debug("config.ini: new default for %s", table.concat(cfg.updated, ", "))
     end
     Log.debug("pinScale=%s filterLabel=%s,%s", num(cfg.pinScale), num(cfg.filterLabel.x), num(cfg.filterLabel.y))
 end

@@ -437,6 +437,12 @@ require("main")
 settle()
 print = realPrint
 assert(#printed == 1 and printed[1]:find("%[LootMap%] v%d+%.%d+%.%d+ loaded successfully"), "one load line")
+do
+  local fh = assert(io.open(scratch .. "/map-runtime.lua"), "the defaults revision is saved at startup")
+  local saved = fh:read("a")
+  fh:close()
+  assert(saved:find("defaults = 1", 1, true), "got " .. saved)
+end
 assert((hooks[TICK] ~= nil) == tickHookable, "the player's tick is hooked as soon as its class is there")
 assert(hooks[MAP .. ":OnMapEvent"] == nil, "the map isn't in memory in the menu")
 inMemory[GAME_MODE] = true

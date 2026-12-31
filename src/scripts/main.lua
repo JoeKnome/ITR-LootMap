@@ -11,15 +11,19 @@ local ConfigStore = require("config_store")
 local RuntimeStore = require("runtime_store")
 local Hooks = require("hooks")
 
+--- Persisted visibility state (runtime.lua; pins shown on All on first run).
+local state = RuntimeStore.load()
+
 --- Merged player config (defaults + config.ini, created on first load).
-local config = ConfigStore.load()
+local config = ConfigStore.load(state.defaults)
 
 -- Gate all debug logging before any further Log.debug calls.
 Log.setEnabled(config.debugLogs == true)
 ConfigStore.logStatus(config)
-
---- Persisted visibility state (runtime.lua; pins shown on All on first run).
-local state = RuntimeStore.load()
+if state.defaults ~= config.defaults then
+    state.defaults = config.defaults
+    RuntimeStore.save(state)
+end
 
 Hooks.bind(config, state)
 

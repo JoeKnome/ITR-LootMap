@@ -134,6 +134,8 @@ A missing key or empty value uses the default silently. An unusable value, an un
 
 **Missing settings (v2.1.0):** a player setting that an existing `config.ini` lacks is appended with its comment at its default, like in the other mods. Nothing the player wrote is changed; a setting on an unreadable line doesn't count as missing, and a UTF-16 or read-only file is left as it is.
 
+**Changed defaults (v2.1.0):** a value that still equals the default of an earlier release counts as not customized and is replaced by the new default (Joey). Only the value on that line changes. Old defaults are listed in `CHANGED_DEFAULTS` (`config_store.lua`), each with a revision number; `runtime.lua` keeps the revision a file is up to, so each change is applied once and a player can still set an old default on purpose afterwards. So far only `chestsColor` (`255, 114, 33` until 2.0.3); no other default changed since 1.x.
+
 **Migration from 1.x:** LootMap 1.x shipped `config.lua` (a Lua table). When `config.ini` is missing and a `config.lua` exists, the mod runs it in an empty environment (no access to `os`, `io` or game functions), carries `pinScale`, `types.*.enabled`/`color`, and non-default `debugLogs`/`filterLabel` into the new `config.ini`, then renames the old file to `config.lua.old`. An unreadable `config.lua` gives defaults plus a warning. `pinsDefaultShown` is dropped.
 
 Only the load line (`[LootMap] vX.Y.Z loaded successfully`) and config warnings print when debug logs are off.
@@ -151,6 +153,7 @@ Persisted visibility state written by the mod when the player uses ThumbUp. Kept
 | --- | --- |
 | Pins hidden vs shown | Current visibility |
 | Current category | `all` or which single type |
+| `defaults` | Revision of the defaults that `config.ini` is up to (v2.1.0) |
 
 On first run (no runtime file), pins start **shown** on category `all`. Later sessions load runtime settings.
 
