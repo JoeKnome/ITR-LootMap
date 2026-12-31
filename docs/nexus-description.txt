@@ -44,7 +44,7 @@ LootMap doesn't replace any game files, so there are [b]no known conflicts[/b] w
 [size=5][b]Installation[/b][/size]
 [b]Vortex:[/b] install UE4SS For ITR1, then install this mod and deploy.
 [b]Manual:[/b] copy the [b]LootMap[/b] folder into [b]IntoTheRadius\Content\Paks\LuaMods\[/b]. If [b]LuaMods\mods.txt[/b] exists, add the line [b]LootMap : 1[/b].
-On launch, the UE4SS console shows [b][LootMap] v2.0.2 loaded successfully[/b].
+On launch, the UE4SS console shows [b][LootMap] v2.0.3 loaded successfully[/b].
 
 [size=5][b]Uninstall[/b][/size]
 Remove the mod in Vortex, or delete the [b]LootMap[/b] folder and its mods.txt line.

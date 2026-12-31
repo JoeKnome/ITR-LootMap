@@ -1,14 +1,14 @@
 --[[
   Finds loot in the loaded level and decides what gets a pin.
 
-  Recipes validated in docs/exploration/loot-identification.md. Three stages,
+  Recipes validated in docs/exploration/loot-identification.md. Four stages,
   each spread over frames (call again next frame until it returns true):
-    1. Loot.search  two searches (stashes, items; actor_search.lua), one per frame,
-                    then sort the items and keep only the loot.
-    2. Loot.check   look at each kept actor: still there, lying in the zone,
+    1. Loot.search  two searches (stashes, items; actor_search.lua), one per frame.
+    2. Loot.sort    keep only the items that are loot.
+    3. Loot.check   look at each kept actor: still there, lying in the zone,
                     not carried, not inside an unopened chest.
-    3. Loot.pinsFor the pins for a filter, straight from the last check.
-  Changing the filter only needs stages 2 and 3.
+    4. Loot.pinsFor the pins for a filter, straight from the last check.
+  Changing the filter only needs stages 3 and 4.
 ]]
 
 local Util = require("util")
@@ -271,13 +271,13 @@ local function sortItem(s, actor)
     end
 end
 
---- Find the loot in the level, unless the last search is still kept. Call once
---- per frame until it returns true.
+--- Find every stash and item in the level, unless the last search is still
+--- kept. Call once per frame until it returns true.
 --- @param config table merged config
 --- @param world any an actor in the zone, such as the map
 --- @return boolean done
 function Loot.search(config, world)
-    if found then
+    if found or (search and search.raw) then
         return true
     end
     if not search then
@@ -289,13 +289,20 @@ function Loot.search(config, world)
         end
         return false
     end
-    if not search.raw then
-        if search.gap > 0 then
-            search.gap = search.gap - 1
-            return false
-        end
-        search.raw = ActorSearch.find(world, "BPA_BaseItem_C")
+    if search.gap > 0 then
+        search.gap = search.gap - 1
         return false
+    end
+    search.raw = ActorSearch.find(world, "BPA_BaseItem_C")
+    return true
+end
+
+--- Keep the loot out of what was found. Call once per frame until it returns
+--- true.
+--- @return boolean done
+function Loot.sort()
+    if found or not search then
+        return true
     end
     local more = Util.budget(FRAME_MS, SORT_PER_FRAME)
     while search.next <= #search.raw and more() do
@@ -304,9 +311,6 @@ function Loot.search(config, world)
         sortItem(search, actor)
     end
     if search.next <= #search.raw then
-        return false
-    end
-    if not require("search_check").step(ActorSearch.find, world) then -- test build only
         return false
     end
     found = { stashes = search.stashes, items = search.items, at = Util.nowMs() }
@@ -508,7 +512,6 @@ end
 --- Let go of every actor and pin, so the next refresh searches again.
 --- @return nil
 function Loot.forget()
-    require("search_check").reset() -- test build only
     found, search, check = nil, nil, nil
     pins, present = {}, {}
 end
@@ -517,6 +520,7 @@ end
 --- @return nil
 function Loot.resetSession()
     Loot.forget()
+    ActorSearch.forget()
     openedStashIds = {}
 end
 

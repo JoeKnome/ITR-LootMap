@@ -180,8 +180,8 @@ Pin population and refresh must be as **snappy and light** as possible:
 **Refresh model (v2.0.1).** A hook only notes what happened. The refresh then runs as one job in small steps, one per frame, on the game thread (`frame.lua`, driven by the player's `ReceiveTick`; order of steps in `map_service.lua`).
 
 - **Threading:** no game object is touched in an `ExecuteWithDelay` callback. On UE4SS 3.0.1 those run on a second thread that shares the Lua state with the game thread without a lock (read in the 3.0.1 source). 2.0.0 ran a loot scan there on every B press. If the player tick can't be hooked, a timer that hops to the game thread drives the steps instead; otherwise no timer is used at all (since 2.0.2).
-- **Searches:** a refresh does two whole-game searches (stashes and `BPA_BaseItem_C`, the parent of every loot item), 8 frames apart. 2.0.0 did 8 per map open and 13 per B press. A burst of map events shares one search (2 s), and B presses reuse it for 15 s; found actors are still checked on every refresh.
-- **Frame budget:** about 1 ms per step besides the searches, at most 60 items sorted, 20 checked, 25 pins moved or 4 pins made per frame. A single search can't be split and costs 20 to 27 ms (runs 1 and 2).
+- **Searches:** a refresh does two searches (stashes and `BPA_BaseItem_C`, the parent of every loot item) with the engine's own actor search since 2.0.3 (below); if that can't be used, with `FindAllOf`, 8 frames apart. 2.0.0 did 8 per map open and 13 per B press. A burst of map events shares one search (2 s), and B presses reuse it for 15 s; found actors are still checked on every refresh.
+- **Frame budget:** about 1 ms per step besides the searches, at most 60 items sorted, 20 checked, 25 pins moved or 4 pins made per frame. A `FindAllOf` can't be split and costs 20 to 32 ms (runs 1 to 3).
 - **Pins are pooled** per map actor: moved and recolored, made only when there aren't enough. 2.0.0 made new pins on every refresh and only hid the old ones.
 - **Stale data:** found actors are released when the map closes, and everything is forgotten untouched on a level change. Objects are checked for `PendingKill` before use, since `IsValid` still says yes for a destroyed object until it is garbage collected.
 - **Cut-short callbacks:** UE4SS ends a callback when a call hits a dead object, and `pcall` can't stop it. Every loop moves on before it touches an object, so the next frame continues after the bad one, and the pin that caused it is dropped.
@@ -202,9 +202,16 @@ With `debugLogs` on, every refresh logs one `TIMING refresh` line with its longe
 
 **Attaching hooks (2.0.2, `hooks.lua`).** Fixed class paths, checked with `StaticFindObject`, so no whole-game search. Tried at startup, after each `LoadMap`, `InitGameState` and `OnLevelLoaded`, and about once a second from the player's tick until all are in place. 2.0.1 also hooked every actor's `BeginPlay` and `BPA_BaseItem_C:ThumbUp`; the map isn't a `BPA_BaseItem_C`, so that one only ever ran for other items.
 
-**Idea, untested:** `GameplayStatics:GetAllActorsOfClass` uses the engine's own class table and could replace the slow `FindAllOf`. The 3.0.1 source fills a Lua table from an array out parameter, but other array access crashed this game, so try it in a dev-only probe first.
-
 **Run 3 (2.0.2, 2026-12-30, 25 minutes):** everything on the check list passed, including B going from an emptied Guns filter to Valuables. Log: all hooks attached 5 s after load, 43 refreshes, no errors, 0 pins lost, no step rising over time. Searches: median 21 ms, twice 32 ms; everything else 2 ms or less. Finishing a mission objective with the map open did not redraw the page (Joey: the game's own mission pin also updated only on reopening), so the redraw hook has only been seen working on a tab return.
+
+**Fast search (2.0.3, `actor_search.lua`).** `GameplayStatics:GetAllActorsOfClass` uses the engine's table of objects per class. Its array out parameter needs a detour:
+
+- UE4SS never frees the array, and the tagged 3.0.1 overwrites memory when it isn't empty (fixed later, UE4SS #477). The ITR repack is "3.0.1 Beta #0", commit `c62ada0` (February 2025), where a plain call would only leak. Read that commit's source, not the tag's, but keep both safe.
+- The mod hooks the same function. The pre callback gets the parameter's real address (the post callback only a stale copy); the post callback copies the actors out of the array and calls `Empty`, which frees it. Calls by the game itself pass through untouched.
+- The first call asks for a class without actors (`ANote`) to prove that the hook runs. Until then, and if anything is missing, `FindAllOf` is used.
+- Reading an array property or parameter is safe with `#array` and `array[i]` up to that length. Reading past the end or using a name that isn't a member (`Num`, `Get`) is what failed in the old probes.
+
+**Run 4 (2.0.3 test build, 2026-12-30, two zones and the base):** same number of actors as `FindAllOf` in 5 of 5 comparisons (256 items, 20 chests), and none in one list only. 60 fast searches of up to 707 items, 0 to 1 ms each, once 3 ms. Longest frame of the search phase on open 4 ms (was 20 to 32), including a log line per search. No errors, 0 pins lost. A crash report from the launch before it (5 minutes in, no fast search done yet, no UE4SS in the stack) is unexplained.
 
 ### Platform constraints
 

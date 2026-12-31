@@ -128,7 +128,8 @@ function StaticFindObject(path)
   assert(not onTimerThread, "lookup on the timer thread")
   if path == "/Script/Engine.Default__GameplayStatics" then return statics end
   if path == "/Script/Engine.Note" then return { name = "Note", GetAddress = function() return "Note" end } end
-  if path:find("^/Game/Test/BP%.") then return classes[path:match("[^%.]+$")] end
+  if path == "/Game/ITR/BPs/Items/Containers/BPA_Stash.BPA_Stash_C" then return classes.BPA_Stash_C end
+  if path == "/Game/ITR/BPs/Items/BPA_BaseItem.BPA_BaseItem_C" then return classes.BPA_BaseItem_C end
   for loaded in pairs(inMemory) do
     if path:sub(1, #loaded + 1) == loaded .. ":" then return {} end
   end
@@ -704,8 +705,7 @@ settle(200)
 open()
 assert(nested and labelText == "LootMap: Chests" and pinned() == "10", "a press during a refresh isn't lost")
 
-assert(mode == "slow" and slowSearches == searches or mode ~= "slow" and slowSearches == 2,
-  "only the first search for each kind is a slow one; got " .. slowSearches .. " of " .. searches)
+assert(slowSearches == (mode == "slow" and searches or 0), "FindAllOf is only the fallback; got " .. slowSearches .. " of " .. searches)
 assert(not tickHookable or timers == 0, "with the player's tick hooked, the timer thread is never used")
 
 os.remove(scratch .. "/map-config.ini")

@@ -186,8 +186,8 @@ function Util.classAddress(obj)
     return ok and address or nil
 end
 
---- Every object of a class (or its children) in memory. Slow: the game looks
---- through all its objects, about 16 ms. Use at most one per frame.
+--- Every object of a class (or its children) in memory. Slow: it looks
+--- through all the game's objects, 20 to 32 ms. Only the fallback for ActorSearch.find.
 --- @param className string UE class short name (e.g. "BPA_Stash_C")
 --- @return any[]
 function Util.findAll(className)
