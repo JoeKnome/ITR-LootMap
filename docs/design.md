@@ -220,6 +220,8 @@ With `debugLogs` on, every refresh logs one `TIMING refresh` line with its longe
 
 **Run 5 (2.0.3, 2026-12-30):** Joey went through the whole check list (first open, filters, second zone, several save loads): works. One save of Joey's crashes on loading, always with the same stack on the render thread, also with every Lua mod switched off, and it holds nothing from LootMap. Not this mod; not investigated further (Joey).
 
+**Run 6 (first 2.1.0 build with collectibles, 2026-12-31, 8 minutes):** pins on the right items, cleared after taking one, label fits, no hitches (Joey). A note that was read and dropped keeps its pin, like any dropped item, which is what Joey wants. Log: 16 refreshes, 20 collectibles pins, up to 69 tracked actors, no warnings or errors, 0 pins lost. Longest frame 4 ms (a search), everything else 3 ms or less. The two color settings missing from `config.ini` were added at the end, the rest unchanged. Only the colors were changed afterwards.
+
 ### Platform constraints
 
 - Target **UE4SS 3.0.1** (Into the Radius 1 shipping stack). APIs unavailable or unsafe on that build (e.g. certain TArray walks, TMap:ForEach) must not be used.  
