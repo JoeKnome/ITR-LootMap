@@ -211,7 +211,9 @@ With `debugLogs` on, every refresh logs one `TIMING refresh` line with its longe
 - The first call asks for a class without actors (`ANote`) to prove that the hook runs. Until then, and if anything is missing, `FindAllOf` is used.
 - Reading an array property or parameter is safe with `#array` and `array[i]` up to that length. Reading past the end or using a name that isn't a member (`Num`, `Get`) is what failed in the old probes.
 
-**Run 4 (2.0.3 test build, 2026-12-30, two zones and the base):** same number of actors as `FindAllOf` in 5 of 5 comparisons (256 items, 20 chests), and none in one list only. 60 fast searches of up to 707 items, 0 to 1 ms each, once 3 ms. Longest frame of the search phase on open 4 ms (was 20 to 32), including a log line per search. No errors, 0 pins lost. The launch before it crashed on the render thread at the moment Joey picked a save in the main menu (about 15 s after SteamVR lost and regained the headset). A relaunch loaded fine. No fast search had run and UE4SS isn't in the stack. Between the menu and the new world the mod only looks up missing hooks by path about once a second; the search hook was in place too, so an effect of either isn't ruled out.
+**Run 4 (2.0.3 test build, 2026-12-30, two zones and the base):** same number of actors as `FindAllOf` in 5 of 5 comparisons (256 items, 20 chests), and none in one list only. 60 fast searches of up to 707 items, 0 to 1 ms each, once 3 ms. Longest frame of the search phase on open 4 ms (was 20 to 32), including a log line per search. No errors, 0 pins lost. The launch before it crashed on the render thread while loading a save; see run 5.
+
+**Run 5 (2.0.3, 2026-12-30):** Joey went through the whole check list (first open, filters, second zone, several save loads): works. One save of Joey's crashes on loading, always with the same stack on the render thread, also with every Lua mod switched off, and it holds nothing from LootMap. Not this mod; not investigated further (Joey).
 
 ### Platform constraints
 
