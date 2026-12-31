@@ -12,7 +12,7 @@ Default pin colors:
 - Valuables: green
 - Artifacts: purple
 - Lore: yellow (notes and cassette tapes, off by default)
-- Decorations: pink (collectible paintings, Pecho toys and pure white objects, off by default)
+- Decorations: mustard (collectible paintings, Pecho toys and pure white objects, off by default)
 
 ## Settings
 
@@ -21,7 +21,7 @@ After the first launch with the mod installed, you'll find `LootMap\config.ini` 
 - `pinScale = 0.4`: pin size. Raise it for bigger pins.
 - `chests = true`: set to `false` to hide chest pins and skip Chests when you press B. The same goes for `guns`, `ammoCrates`, `valuables` and `artifacts`.
 - `lore = false` and `decorations = false`: set to `true` to get pins for collectibles. They show under Collectibles when you press B.
-- `chestsColor = 255, 114, 33`: pin color as red, green, blue, each from 0 to 255. Each type has its own color setting.
+- `chestsColor = 255, 70, 8`: pin color as red, green, blue, each from 0 to 255. Each type has its own color setting.
 
 To go back to the defaults, delete `config.ini` and the mod makes a fresh one next launch.
 

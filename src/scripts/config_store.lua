@@ -39,13 +39,13 @@ local HARD_DEFAULTS = {
         y = 35,
     },
     types = {
-        chests = { enabled = true, color = { R = 255, G = 114, B = 33 } }, -- orange
+        chests = { enabled = true, color = { R = 255, G = 70, B = 8 } }, -- orange
         guns = { enabled = true, color = { R = 5, G = 33, B = 248 } }, -- royal blue
         ammoCrates = { enabled = true, color = { R = 64, G = 224, B = 208 } }, -- turquoise
         valuables = { enabled = true, color = { R = 3, G = 144, B = 48 } }, -- emerald green
         artifacts = { enabled = true, color = { R = 146, G = 22, B = 223 } }, -- grape purple
-        lore = { enabled = false, color = { R = 255, G = 220, B = 0 } }, -- yellow
-        decorations = { enabled = false, color = { R = 255, G = 0, B = 60 } }, -- hot pink
+        lore = { enabled = false, color = { R = 255, G = 220, B = 20 } }, -- yellow
+        decorations = { enabled = false, color = { R = 150, G = 95, B = 8 } }, -- dijon mustard
     },
 }
 

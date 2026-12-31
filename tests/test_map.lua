@@ -487,7 +487,7 @@ if mode == "collectibles" then
   for w, p in pairs(shown) do
     local x = p.X + 100
     if x == 71 then assert(w.tint.R == 1 and math.abs(w.tint.G - 220 / 255) < 0.01, "lore is yellow") end
-    if x == 82 then assert(w.tint.R == 1 and w.tint.G == 0, "decorations are pink") end
+    if x == 82 then assert(math.abs(w.tint.R - 150 / 255) < 0.01 and math.abs(w.tint.G - 95 / 255) < 0.01, "decorations are mustard") end
   end
   for _ = 1, 3 do pressB() end
   expectPins("40", "Pecho toys aren't valuables")

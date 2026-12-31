@@ -41,13 +41,13 @@ Authoring values are 8-bit RGB. Unreal tints use normalized `0–1` channels (`R
 
 | Type | Name | RGB (255) | Target LinearColor |
 | --- | --- | --- | --- |
-| Chests | Traffic-cone orange | `255, 114, 33` | `(1.000, 0.447, 0.129, 1)` |
+| Chests | Orange (v2.1.0; was `255, 114, 33`) | `255, 70, 8` | `(1.000, 0.275, 0.031, 1)` |
 | Guns | Royal blue | `5, 33, 248` | `(0.020, 0.129, 0.973, 1)` |
 | Ammo crates (guns subtype) | Turquoise | `64, 224, 208` | `(0.251, 0.878, 0.816, 1)` |
 | Valuables | Emerald green | `3, 144, 48` | `(0.012, 0.565, 0.188, 1)` |
 | Artifacts | Grape purple | `146, 22, 223` | `(0.573, 0.086, 0.875, 1)` |
-| Lore (collectibles) | Yellow | `255, 220, 0` | `(1.000, 0.863, 0.000, 1)` |
-| Decorations (collectibles) | Hot pink | `255, 0, 60` | `(1.000, 0.000, 0.235, 1)` |
+| Lore (collectibles) | Yellow | `255, 220, 20` | `(1.000, 0.863, 0.078, 1)` |
+| Decorations (collectibles) | Dijon mustard | `150, 95, 8` | `(0.588, 0.373, 0.031, 1)` |
 
 Colors are applied per pin via the marker widget image tint. Config may override each type’s color. Tint is a direct RGB→linear multiply (no baked-tint compensation).
 
@@ -124,7 +124,7 @@ Static preferences in a flat `key = value` file the player edits in Notepad. The
 | `pinScale` | `UpdateMarker` ScaleMultiplier for loot pins (must be above 0) | **0.4** |
 | `chests`, `guns`, `ammoCrates`, `valuables`, `artifacts` | Include type in population and cycle (`true`/`false`, also yes/no/on/off/1/0) | **all true** |
 | `lore`, `decorations` | Collectibles: include in population; either one adds the Collectibles step (v2.1.0) | **false** (both **true** in `dev/config.ini`) |
-| `<type>Color` | RGB as three whole numbers 0-255 (`255, 114, 33`; commas, spaces or parentheses) | Colors in §2 |
+| `<type>Color` | RGB as three whole numbers 0-255 (`255, 70, 8`; commas, spaces or parentheses) | Colors in §2 |
 | `debugLogs` | Verbose UE4SS console logging (not in the generated file) | **false**; **true** in `dev/config.ini` |
 | `filterLabelX` / `filterLabelY` | Paper-local label position, +X up, +Y right (not in the generated file) | `-39` / `35` |
 

@@ -17,13 +17,13 @@ LootMap puts colored pins on your handheld local map for the loot around you: ch
 
 [b]Default pin colors[/b]
 [list]
-[*][color=#ff7221][b]Chests[/b][/color]: orange
+[*][color=#ff8f32][b]Chests[/b][/color]: orange
 [*][color=#0521f8][b]Guns[/b][/color]: blue
 [*][color=#40e0d0][b]Large ammo crates[/b][/color]: turquoise
 [*][color=#039030][b]Valuables[/b][/color]: green
 [*][color=#9216df][b]Artifacts[/b][/color]: purple
-[*][color=#ffdc00][b]Lore[/b][/color]: yellow
-[*][color=#ff003c][b]Decorations[/b][/color]: pink
+[*][color=#ffef4f][b]Lore[/b][/color]: yellow
+[*][color=#caa432][b]Decorations[/b][/color]: mustard
 [/list]
 
 [size=5][b]Settings[/b][/size]
@@ -32,7 +32,7 @@ After the first launch with the mod installed, open [b]LootMap\config.ini[/b] (i
 [*][b]pinScale = 0.4[/b]: pin size. Raise it for bigger pins.
 [*][b]chests = true[/b]: set to false to hide chest pins and skip Chests when you press B. The same goes for [b]guns[/b], [b]ammoCrates[/b], [b]valuables[/b] and [b]artifacts[/b].
 [*][b]lore = false[/b] and [b]decorations = false[/b]: set to true to get pins for collectibles. They show under Collectibles when you press B.
-[*][b]chestsColor = 255, 114, 33[/b]: pin color as red, green, blue, each from 0 to 255. Each type has its own color setting.
+[*][b]chestsColor = 255, 70, 8[/b]: pin color as red, green, blue, each from 0 to 255. Each type has its own color setting.
 [/list]
 To go back to the defaults, delete config.ini and the mod makes a fresh one next launch.
 
